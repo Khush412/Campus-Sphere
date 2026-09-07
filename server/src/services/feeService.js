@@ -6,18 +6,22 @@ const ROLES = require('../constants/roles');
 const buildReceiptForStudent = (user) => {
   const studentId = user._id || user.id;
   const feeStatus = user.feeStatus || 'CLEARED';
-  const feeDues = user.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0 };
+  const feeDues = user.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0, extracurricular: 0, misc: 0, miscReason: '' };
   const totalDues =
     Number(feeDues.tuition || 0) +
     Number(feeDues.hostel || 0) +
     Number(feeDues.library || 0) +
-    Number(feeDues.lab || 0);
+    Number(feeDues.lab || 0) +
+    Number(feeDues.extracurricular || 0) +
+    Number(feeDues.misc || 0);
 
   const baseTuition = 45000;
   const baseLab = 8500;
   const baseLibrary = 3000;
   const baseHostel = 6500;
-  const totalBaseFee = baseTuition + baseLab + baseLibrary + baseHostel;
+  const baseExtracurricular = 2000;
+  const baseMisc = 0;
+  const totalBaseFee = baseTuition + baseLab + baseLibrary + baseHostel + baseExtracurricular + baseMisc;
   const totalPaid = Math.max(0, totalBaseFee - totalDues);
 
   if (totalPaid === 0 && feeStatus !== 'CLEARED') {
@@ -34,6 +38,8 @@ const buildReceiptForStudent = (user) => {
   const labPaid = Math.max(0, baseLab - Number(feeDues.lab || 0));
   const libraryPaid = Math.max(0, baseLibrary - Number(feeDues.library || 0));
   const hostelPaid = Math.max(0, baseHostel - Number(feeDues.hostel || 0));
+  const extracurricularPaid = Math.max(0, baseExtracurricular - Number(feeDues.extracurricular || 0));
+  const miscPaid = Math.max(0, baseMisc - Number(feeDues.misc || 0));
 
   return {
     id: receiptId,
@@ -84,6 +90,20 @@ const buildReceiptForStudent = (user) => {
         paidAmount: hostelPaid,
         dueAmount: Number(feeDues.hostel || 0),
         status: Number(feeDues.hostel || 0) === 0 ? 'PAID' : 'DUE',
+      },
+      {
+        head: 'Extracurricular & Activity Fee',
+        baseAmount: baseExtracurricular,
+        paidAmount: extracurricularPaid,
+        dueAmount: Number(feeDues.extracurricular || 0),
+        status: Number(feeDues.extracurricular || 0) === 0 ? 'PAID' : 'DUE',
+      },
+      {
+        head: feeDues.miscReason ? `Miscellaneous Fees (${feeDues.miscReason})` : 'Miscellaneous Fees',
+        baseAmount: baseMisc,
+        paidAmount: miscPaid,
+        dueAmount: Number(feeDues.misc || 0),
+        status: Number(feeDues.misc || 0) === 0 ? 'PAID' : 'DUE',
       },
     ],
   };
@@ -157,18 +177,20 @@ const payStudentFee = async (actor) => {
     throw new AppError('Student account not found.', 404, ERROR_CODES.NOT_FOUND);
   }
 
-  const feeDues = user.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0 };
+  const feeDues = user.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0, extracurricular: 0, misc: 0, miscReason: '' };
   const totalDues =
     Number(feeDues.tuition || 0) +
     Number(feeDues.hostel || 0) +
     Number(feeDues.library || 0) +
-    Number(feeDues.lab || 0);
+    Number(feeDues.lab || 0) +
+    Number(feeDues.extracurricular || 0) +
+    Number(feeDues.misc || 0);
 
   if (totalDues === 0 && user.feeStatus === 'CLEARED') {
     throw new AppError('No outstanding fee dues to pay.', 400, ERROR_CODES.BAD_REQUEST);
   }
 
-  user.feeDues = { tuition: 0, hostel: 0, library: 0, lab: 0 };
+  user.feeDues = { tuition: 0, hostel: 0, library: 0, lab: 0, extracurricular: 0, misc: 0, miscReason: '' };
   user.feeStatus = 'CLEARED';
   user.noDuesIssuedAt = new Date();
 
@@ -196,7 +218,7 @@ const payStudentFee = async (actor) => {
 };
 
 const generateBulkFees = async (criteria, actor) => {
-  const { departmentId, branchId, semester } = criteria;
+  const { departmentId, branchId, semester, customFees } = criteria;
   const filter = { role: ROLES.STUDENT, status: 'ACTIVE' };
 
   if (departmentId) filter.departmentId = departmentId;
@@ -208,10 +230,15 @@ const generateBulkFees = async (criteria, actor) => {
     throw new AppError('No active students found matching the criteria.', 404, ERROR_CODES.NOT_FOUND);
   }
 
-  const baseTuition = 45000;
-  const baseLab = 8500;
-  const baseLibrary = 3000;
-  const baseHostel = 6500;
+  const baseTuition = customFees?.tuition !== undefined ? Number(customFees.tuition) : 45000;
+  const baseLab = customFees?.lab !== undefined ? Number(customFees.lab) : 8500;
+  const baseLibrary = customFees?.library !== undefined ? Number(customFees.library) : 3000;
+  const baseHostel = customFees?.hostel !== undefined ? Number(customFees.hostel) : 6500;
+  const baseExtracurricular = customFees?.extracurricular !== undefined ? Number(customFees.extracurricular) : 2000;
+  const baseMisc = customFees?.misc !== undefined ? Number(customFees.misc) : 0;
+  const baseMiscReason = customFees?.miscReason || '';
+
+  const totalFeeAssigned = baseTuition + baseLab + baseLibrary + baseHostel + baseExtracurricular + baseMisc;
 
   // We could use updateMany, but iterating allows us to trigger notifications
   // or pre-save hooks if necessary. Given the scale, updateMany might be safer, 
@@ -229,6 +256,9 @@ const generateBulkFees = async (criteria, actor) => {
               lab: baseLab,
               library: baseLibrary,
               hostel: baseHostel,
+              extracurricular: baseExtracurricular,
+              misc: baseMisc,
+              miscReason: baseMiscReason,
             },
           },
         },
@@ -245,7 +275,7 @@ const generateBulkFees = async (criteria, actor) => {
     const notifications = users.map(user => ({
       recipientId: user._id,
       title: '📢 Semester Fee Dues Generated',
-      message: `Your semester fees (₹63,000) have been generated. Please clear them via the fees portal to generate your hall ticket.`,
+      message: `Your semester fees (₹${totalFeeAssigned.toLocaleString('en-IN')}) have been generated. Please clear them via the fees portal to generate your hall ticket.`,
       category: 'FEE_PAYMENT',
       link: '/student/fees',
       senderId: actor.id,
