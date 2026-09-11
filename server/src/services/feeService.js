@@ -250,7 +250,7 @@ const generateBulkFees = async (criteria, actor) => {
         filter: { _id: user._id },
         update: {
           $set: {
-            feeStatus: 'PENDING',
+            feeStatus: totalFeeAssigned === 0 ? 'CLEARED' : 'PENDING',
             feeDues: {
               tuition: baseTuition,
               lab: baseLab,
