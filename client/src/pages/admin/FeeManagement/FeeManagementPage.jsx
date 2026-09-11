@@ -143,7 +143,7 @@ export const FeeManagementPage = () => {
                 <Grid item xs={12}>
                   <FormControl fullWidth>
                     <InputLabel>Department (Optional)</InputLabel>
-                    <Select value={departmentId} label="Department (Optional)" onChange={(e) => setDepartmentId(e.target.value)}>
+                    <Select value={departmentId} label="Department (Optional)" onChange={(e) => { setDepartmentId(e.target.value); setBranchId(''); }}>
                       <MenuItem value=""><em>All Departments</em></MenuItem>
                       {departments?.map((dept) => <MenuItem key={dept._id || dept.id} value={dept._id || dept.id}>{dept.name}</MenuItem>)}
                     </Select>
@@ -155,7 +155,7 @@ export const FeeManagementPage = () => {
                     <InputLabel>Branch (Optional)</InputLabel>
                     <Select value={branchId} label="Branch (Optional)" onChange={(e) => setBranchId(e.target.value)} disabled={!branches}>
                       <MenuItem value=""><em>All Branches</em></MenuItem>
-                      {branches?.map((branch) => <MenuItem key={branch._id || branch.id} value={branch._id || branch.id}>{branch.name} ({branch.code})</MenuItem>)}
+                      {branches?.filter(b => !departmentId || b.hostingDepartmentId === departmentId || b.departmentId === departmentId).map((branch) => <MenuItem key={branch._id || branch.id} value={branch._id || branch.id}>{branch.name} ({branch.code})</MenuItem>)}
                     </Select>
                   </FormControl>
                 </Grid>
