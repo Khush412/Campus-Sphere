@@ -40,8 +40,8 @@ export const usePayStudentFeeMutation = () => {
       return response.data?.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['student-receipts']);
-      queryClient.invalidateQueries(['user-profile']); // Refresh profile to show CLEARED status
+      queryClient.invalidateQueries({ queryKey: ['student-receipts'] });
+      queryClient.invalidateQueries({ queryKey: ['user-profile'] }); // Refresh profile to show CLEARED status
     },
   });
 };
@@ -57,8 +57,8 @@ export const useGenerateBulkFeesMutation = () => {
       return response.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['users']);
-      queryClient.invalidateQueries(['department-fees']);
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['department-fees'] });
     },
   });
 };
