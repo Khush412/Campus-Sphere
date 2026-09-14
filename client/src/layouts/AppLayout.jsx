@@ -82,6 +82,7 @@ import { useCollegeProfileQuery } from '../queries/collegeProfileQueries';
 import { useActiveSessionQuery } from '../queries/academicSessionQueries';
 import { useMyProfileQuery } from '../queries/userProfileQueries';
 import NotificationMenu from '../components/common/NotificationMenu';
+import AppearanceStudio from '../components/common/AppearanceStudio';
 
 const drawerWidth = 240;
 
@@ -96,7 +97,7 @@ export const AppLayout = () => {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState(null);
-  const [presetAnchorEl, setPresetAnchorEl] = useState(null);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -162,14 +163,6 @@ export const AppLayout = () => {
   const handleSemesterSelect = (semNumber) => {
     setSelectedSemester(semNumber);
     handleSessionMenuClose();
-  };
-
-  const handlePresetMenuOpen = (event) => {
-    setPresetAnchorEl(event.currentTarget);
-  };
-
-  const handlePresetMenuClose = () => {
-    setPresetAnchorEl(null);
   };
 
   const handleDrawerToggle = () => {
@@ -666,53 +659,12 @@ export const AppLayout = () => {
               </IconButton>
             </Tooltip>
 
-            {/* Theme Color Palette Switcher */}
-            <Tooltip title="Theme Preset Color">
-              <IconButton onClick={handlePresetMenuOpen} sx={{ color: 'text.secondary' }}>
+            {/* Theme & Brand Appearance Studio */}
+            <Tooltip title="Appearance & Brand Studio">
+              <IconButton onClick={() => setStudioOpen(true)} sx={{ color: 'text.secondary' }}>
                 <PaletteIcon fontSize="small" />
               </IconButton>
             </Tooltip>
-
-            <Menu
-              anchorEl={presetAnchorEl}
-              open={Boolean(presetAnchorEl)}
-              onClose={handlePresetMenuClose}
-              transformOrigin={{ horizontal: 'right', vertical: 'top' }}
-              anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
-              PaperProps={{
-                sx: {
-                  mt: 1.5,
-                  borderRadius: 3,
-                  boxShadow: '0 8px 30px rgba(0,0,0,0.12)',
-                  p: 1,
-                  minWidth: 160,
-                },
-              }}
-            >
-              <Typography variant="caption" sx={{ px: 2, py: 1, display: 'block', fontWeight: 800, color: 'text.secondary' }}>
-                ACCENT PRESET
-              </Typography>
-              <MenuItem onClick={() => { setColorPreset('indigo'); handlePresetMenuClose(); }} selected={colorPreset === 'indigo'} sx={{ borderRadius: 1.5, mb: 0.5 }}>
-                <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#4f46e5', mr: 1.5 }} />
-                Indigo Blue
-              </MenuItem>
-              <MenuItem onClick={() => { setColorPreset('emerald'); handlePresetMenuClose(); }} selected={colorPreset === 'emerald'} sx={{ borderRadius: 1.5, mb: 0.5 }}>
-                <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#059669', mr: 1.5 }} />
-                Emerald Green
-              </MenuItem>
-              <MenuItem onClick={() => { setColorPreset('rose'); handlePresetMenuClose(); }} selected={colorPreset === 'rose'} sx={{ borderRadius: 1.5, mb: 0.5 }}>
-                <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#db2777', mr: 1.5 }} />
-                Rose Pink
-              </MenuItem>
-              <MenuItem onClick={() => { setColorPreset('amber'); handlePresetMenuClose(); }} selected={colorPreset === 'amber'} sx={{ borderRadius: 1.5, mb: 0.5 }}>
-                <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#d97706', mr: 1.5 }} />
-                Amber Sunset
-              </MenuItem>
-              <MenuItem onClick={() => { setColorPreset('violet'); handlePresetMenuClose(); }} selected={colorPreset === 'violet'} sx={{ borderRadius: 1.5 }}>
-                <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#7c3aed', mr: 1.5 }} />
-                Royal Violet
-              </MenuItem>
-            </Menu>
 
             {/* Dark/Light Mode Switcher */}
             <Tooltip title="Toggle Light/Dark Theme">
@@ -910,6 +862,7 @@ export const AppLayout = () => {
       </Box>
 
       <CommandPalette open={cmdPaletteOpen} onClose={() => setCmdPaletteOpen(false)} />
+      <AppearanceStudio open={studioOpen} onClose={() => setStudioOpen(false)} />
     </Box>
   );
 };

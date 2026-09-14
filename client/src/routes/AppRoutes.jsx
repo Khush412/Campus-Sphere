@@ -5,7 +5,7 @@ import AppLayout from '../layouts/AppLayout';
 import Home from '../pages/Home';
 import LoginPage from '../pages/auth/LoginPage';
 import { useAuth } from '../contexts/AuthContext';
-import { Typography, Paper, CircularProgress, Box } from '@mui/material';
+import { Typography, Paper, Box } from '@mui/material';
 import RoleRoute from './RoleRoute';
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import SetupHub from '../pages/admin/CollegeSetup/SetupHub';
@@ -76,21 +76,18 @@ import StudentFeeReceiptPage from '../pages/student/StudentFeeReceiptPage';
 import StudentNoticeHub from '../pages/student/StudentNoticeHub';
 import StudentFeedbackPage from '../pages/student/StudentFeedbackPage';
 
-// Newly added Expanded Faculty pages
 import MaterialsPage from '../pages/faculty/materials/MaterialsPage';
 import AnalyticsPage from '../pages/faculty/analytics/AnalyticsPage';
 import FacultyNoticeHub from '../pages/faculty/notices/FacultyNoticeHub';
+import NotFoundPage from '../pages/error/NotFoundPage';
+import CampusLoader from '../components/common/CampusLoader';
 
 // Guard for authenticated sections
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
 
   if (loading) {
-    return (
-      <Box sx={{ display: 'flex', minHeight: '100vh', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.default' }}>
-        <CircularProgress size={50} />
-      </Box>
-    );
+    return <CampusLoader mode="fullscreen" />;
   }
 
   if (!isAuthenticated) {
@@ -107,11 +104,7 @@ const AdminSetupGuard = ({ children }) => {
   const skipped = localStorage.getItem('skip_setup_wizard') === 'true';
 
   if (isLoading) {
-    return (
-      <Box sx={{ display: 'flex', minHeight: '100vh', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.default' }}>
-        <CircularProgress size={50} />
-      </Box>
-    );
+    return <CampusLoader mode="fullscreen" message="Checking institutional database status..." />;
   }
 
   // Only redirect SUPER_ADMIN to Setup Wizard if database has zero departments
@@ -127,11 +120,7 @@ const PublicRoute = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
 
   if (loading) {
-    return (
-      <Box sx={{ display: 'flex', minHeight: '100vh', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.default' }}>
-        <CircularProgress size={50} />
-      </Box>
-    );
+    return <CampusLoader mode="fullscreen" />;
   }
 
   if (isAuthenticated) {
@@ -473,8 +462,9 @@ export const AppRoutes = () => {
         <Route path="student/notifications" element={<RoleRoute allowedRoles={['STUDENT']}><StudentNotificationsPage /></RoleRoute>} />
       </Route>
 
-      {/* Wildcard Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* 404 Route & Catch-all Fallback */}
+      <Route path="/404" element={<NotFoundPage />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 };

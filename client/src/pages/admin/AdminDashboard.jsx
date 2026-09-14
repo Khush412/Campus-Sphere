@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -14,7 +14,6 @@ import {
   Button,
   Alert,
   Avatar,
-  Chip,
   Paper,
 } from '@mui/material';
 import {
@@ -25,7 +24,6 @@ import {
   HistoryOutlined,
   AddOutlined,
   CampaignOutlined,
-  RefreshOutlined,
   CheckCircleOutlineOutlined,
   WarningAmberOutlined,
   InfoOutlined,
@@ -57,6 +55,8 @@ import {
 import { useAuditLogsQuery } from '../../queries/auditLogQueries';
 import { useAuth } from '../../contexts/AuthContext';
 import { useActiveSessionQuery } from '../../queries/academicSessionQueries';
+import CampusCommandBanner from '../../components/common/CampusCommandBanner';
+import GlassStatCard from '../../components/common/GlassStatCard';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -130,139 +130,6 @@ const getAuditIcon = (action, theme) => {
   }
 };
 
-// ─── Sub-components ────────────────────────────────────────────────────────────
-
-/** Premium KPI Card with smooth hover effects, icon container, and zero-safety */
-const KpiCard = ({ label, value, subLabel, route, icon, isLoading, isError, onRetry, color }) => {
-  const theme = useTheme();
-  const navigate = useNavigate();
-  const accentColor = color || theme.palette.primary.main;
-
-  return (
-    <Card
-      onClick={() => !isError && navigate(route)}
-      sx={{
-        p: 3,
-        border: `1px solid ${theme.custom?.border?.subtle || theme.palette.divider}`,
-        borderRadius: '18px',
-        boxShadow: theme.custom?.elevation?.raised || '0 4px 14px rgba(0,0,0,0.03)',
-        cursor: isError ? 'default' : 'pointer',
-        bgcolor: theme.custom?.surface?.raised || theme.palette.background.paper,
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        position: 'relative',
-        overflow: 'hidden',
-        transition: 'all 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
-        '&::before': {
-          content: '""',
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: '5px',
-          height: '100%',
-          bgcolor: accentColor,
-          opacity: 0.85,
-          transition: 'width 0.25s ease',
-        },
-        '&:hover': isError
-          ? {}
-          : {
-              transform: 'translateY(-4px)',
-              boxShadow: theme.custom?.elevation?.overlay || '0 14px 28px rgba(0,0,0,0.08)',
-              borderColor: accentColor,
-              '&::before': {
-                width: '7px',
-                opacity: 1,
-              },
-              '& .kpi-icon-box': {
-                transform: 'scale(1.08) rotate(-4deg)',
-                bgcolor: `${accentColor}18`,
-              },
-            },
-      }}
-    >
-      <Box sx={{ zIndex: 1 }}>
-        {isLoading ? (
-          <>
-            <Skeleton variant="text" width={70} height={42} sx={{ mb: 0.5 }} />
-            <Skeleton variant="text" width={100} height={18} />
-          </>
-        ) : isError ? (
-          <Box>
-            <Typography sx={{ fontSize: '0.78rem', color: theme.palette.signal?.error || '#ef4444', mb: 0.5 }}>
-              {"Couldn't load"}
-            </Typography>
-            <Button
-              size="small"
-              startIcon={<RefreshOutlined sx={{ fontSize: 14 }} />}
-              onClick={(e) => {
-                e.stopPropagation();
-                onRetry?.();
-              }}
-              sx={{ textTransform: 'none', fontSize: '0.72rem', p: 0, minWidth: 0 }}
-            >
-              Retry
-            </Button>
-          </Box>
-        ) : (
-          <>
-            <Typography
-              sx={{
-                fontFamily: theme.typography.mono?.fontFamily || 'monospace',
-                fontSize: '2.4rem',
-                fontWeight: 800,
-                color: theme.palette.text.primary,
-                lineHeight: 1,
-                mb: 0.75,
-                letterSpacing: '-0.03em',
-              }}
-            >
-              {value ?? 0}
-            </Typography>
-            <Typography
-              sx={{
-                fontFamily: theme.typography.body2.fontFamily,
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-                color: theme.palette.text.secondary,
-              }}
-            >
-              {label}
-            </Typography>
-            {subLabel && (
-              <Typography
-                variant="caption"
-                sx={{ display: 'block', color: 'text.secondary', mt: 0.5, fontSize: '0.7rem' }}
-              >
-                {subLabel}
-              </Typography>
-            )}
-          </>
-        )}
-      </Box>
-      <Box
-        className="kpi-icon-box"
-        sx={{
-          width: 58,
-          height: 58,
-          borderRadius: '14px',
-          bgcolor: `${accentColor}10`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: accentColor,
-          transition: 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
-          '& svg': { fontSize: '1.9rem' },
-        }}
-      >
-        {icon}
-      </Box>
-    </Card>
-  );
-};
 
 /** Premium chart tooltip matching app surface styles */
 const CustomChartTooltip = ({ active, payload }) => {
@@ -300,8 +167,6 @@ export const AdminDashboard = () => {
   const {
     data: stats,
     isLoading: loadingStats,
-    isError: errorStats,
-    refetch: refetchStats,
   } = useDashboardStatsQuery();
 
   const {
@@ -332,15 +197,6 @@ export const AdminDashboard = () => {
 
   const { data: activeSession, isLoading: loadingSession } = useActiveSessionQuery();
 
-  // ── Greeting ──
-  const getGreeting = () => {
-    const hrs = new Date().getHours();
-    const firstName = user?.name?.split(' ')[0] || 'Administrator';
-    if (hrs < 12) return `Good morning, ${firstName}`;
-    if (hrs < 17) return `Good afternoon, ${firstName}`;
-    return `Good evening, ${firstName}`;
-  };
-
   // ── Student-to-Faculty Ratio ──
   const studentFacultyRatio = React.useMemo(() => {
     const students = stats?.totalStudents || 0;
@@ -350,48 +206,6 @@ export const AdminDashboard = () => {
     return `${ratio} : 1`;
   }, [stats]);
 
-  // ── Active session subtext ──
-  const renderSessionSubtext = () => {
-    if (loadingSession) {
-      return <Skeleton variant="text" width={240} height={18} />;
-    }
-    if (!activeSession) {
-      return (
-        <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
-          No active academic session —{' '}
-          <Link
-            to="/admin/academic-calendar"
-            style={{ color: theme.palette.primary.main, textDecoration: 'none', fontWeight: 600 }}
-          >
-            set up session
-          </Link>
-        </Typography>
-      );
-    }
-    const semLabel = activeSession.semesterType === 'ODD' ? 'Odd Semester Term' : 'Even Semester Term';
-    return (
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mt: 0.75, flexWrap: 'wrap' }}>
-        <Box
-          sx={{
-            width: 9,
-            height: 9,
-            borderRadius: '50%',
-            bgcolor: '#10b981',
-            boxShadow: '0 0 10px #10b981',
-            animation: 'pulse 2s infinite',
-            '@keyframes pulse': {
-              '0%': { transform: 'scale(0.95)', boxShadow: '0 0 0 0 rgba(16, 185, 129, 0.7)' },
-              '70%': { transform: 'scale(1)', boxShadow: '0 0 0 8px rgba(16, 185, 129, 0)' },
-              '100%': { transform: 'scale(0.95)', boxShadow: '0 0 0 0 rgba(16, 185, 129, 0)' },
-            },
-          }}
-        />
-        <Typography variant="body2" sx={{ color: theme.palette.text.secondary, fontWeight: 500 }}>
-          Active Session: <Box component="span" sx={{ fontWeight: 800, color: 'text.primary' }}>{activeSession.academicYear}</Box> · {semLabel}
-        </Typography>
-      </Box>
-    );
-  };
 
   // ── KPI cards config ──
   const kpiCards = [
@@ -429,127 +243,91 @@ export const AdminDashboard = () => {
     },
   ];
 
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, position: 'relative' }}>
-      {/* ── 1. Hero Welcome Header Card (Glassmorphic Luxury Command Bar) ── */}
-      <Card
+  const commandActions = (
+    <>
+      {isSuperAdmin ? (
+        <Button
+          variant="contained"
+          startIcon={<AddOutlined />}
+          onClick={() => navigate('/admin/users?register=true')}
+          sx={{
+            fontWeight: 800,
+            px: 2.75,
+            py: 1.15,
+            borderRadius: '12px',
+            textTransform: 'none',
+            boxShadow: `0 4px 18px ${theme.palette.primary.main}40`,
+          }}
+        >
+          Register User
+        </Button>
+      ) : (
+        <Button
+          variant="contained"
+          startIcon={<PersonAddOutlined />}
+          onClick={() => navigate('/admin/admissions')}
+          sx={{
+            fontWeight: 800,
+            px: 2.75,
+            py: 1.15,
+            borderRadius: '12px',
+            textTransform: 'none',
+            boxShadow: `0 4px 18px ${theme.palette.primary.main}40`,
+          }}
+        >
+          Student Admissions
+        </Button>
+      )}
+
+      <Button
+        variant="outlined"
+        startIcon={<DateRangeOutlined />}
+        onClick={() => navigate('/admin/academic-calendar')}
         sx={{
-          p: 3.5,
-          borderRadius: '22px',
-          border: `1px solid ${theme.custom?.border?.subtle || theme.palette.divider}`,
-          background: isDark
-            ? 'linear-gradient(135deg, rgba(79, 70, 229, 0.12) 0%, rgba(14, 165, 233, 0.06) 100%)'
-            : 'linear-gradient(135deg, rgba(79, 70, 229, 0.07) 0%, rgba(14, 165, 233, 0.03) 100%)',
-          backdropFilter: 'blur(12px)',
-          boxShadow: theme.custom?.elevation?.raised || '0 8px 24px rgba(0,0,0,0.03)',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 2.5,
+          fontWeight: 700,
+          px: 2.25,
+          py: 1.15,
+          borderRadius: '12px',
+          textTransform: 'none',
+          bgcolor: isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.6)',
+          backdropFilter: 'blur(8px)',
+          borderColor: isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.12)',
         }}
       >
-        <Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1 }}>
-            <Chip
-              icon={<ShieldOutlined sx={{ fontSize: '0.9rem !important', color: `${theme.palette.primary.main} !important` }} />}
-              label={isSuperAdmin ? 'SUPER ADMIN COMMAND CENTER' : 'COLLEGE ADMIN PORTAL'}
-              size="small"
-              sx={{
-                bgcolor: `${theme.palette.primary.main}15`,
-                color: theme.palette.primary.main,
-                fontFamily: theme.typography.mono?.fontFamily || 'monospace',
-                fontWeight: 800,
-                fontSize: '0.68rem',
-                letterSpacing: '0.06em',
-                borderRadius: '8px',
-              }}
-            />
-          </Box>
-          <Typography
-            variant="h4"
-            component="h1"
-            sx={{
-              fontWeight: 800,
-              color: 'text.primary',
-              letterSpacing: '-0.02em',
-              lineHeight: 1.15,
-              mb: 0.5,
-            }}
-          >
-            {getGreeting()}
-          </Typography>
-          {renderSessionSubtext()}
-        </Box>
+        Academic Calendar
+      </Button>
 
-        <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
-          {isSuperAdmin ? (
-            <Button
-              variant="contained"
-              startIcon={<AddOutlined />}
-              onClick={() => navigate('/admin/users?register=true')}
-              sx={{
-                fontWeight: 800,
-                px: 2.75,
-                py: 1.15,
-                borderRadius: '12px',
-                textTransform: 'none',
-                boxShadow: `0 4px 18px ${theme.palette.primary.main}40`,
-              }}
-            >
-              Register User
-            </Button>
-          ) : (
-            <Button
-              variant="contained"
-              startIcon={<PersonAddOutlined />}
-              onClick={() => navigate('/admin/admissions')}
-              sx={{
-                fontWeight: 800,
-                px: 2.75,
-                py: 1.15,
-                borderRadius: '12px',
-                textTransform: 'none',
-                boxShadow: `0 4px 18px ${theme.palette.primary.main}40`,
-              }}
-            >
-              Student Admissions
-            </Button>
-          )}
+      <Button
+        variant="outlined"
+        startIcon={<AssessmentOutlined />}
+        onClick={() => navigate('/admin/reports')}
+        sx={{
+          fontWeight: 700,
+          px: 2.25,
+          py: 1.15,
+          borderRadius: '12px',
+          textTransform: 'none',
+          bgcolor: isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.6)',
+          backdropFilter: 'blur(8px)',
+          borderColor: isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.12)',
+        }}
+      >
+        Export Reports
+      </Button>
+    </>
+  );
 
-          <Button
-            variant="outlined"
-            startIcon={<DateRangeOutlined />}
-            onClick={() => navigate('/admin/academic-calendar')}
-            sx={{
-              fontWeight: 700,
-              px: 2.25,
-              py: 1.15,
-              borderRadius: '12px',
-              textTransform: 'none',
-              borderColor: theme.palette.divider,
-            }}
-          >
-            Academic Calendar
-          </Button>
-
-          <Button
-            variant="outlined"
-            startIcon={<AssessmentOutlined />}
-            onClick={() => navigate('/admin/reports')}
-            sx={{
-              fontWeight: 700,
-              px: 2.25,
-              py: 1.15,
-              borderRadius: '12px',
-              textTransform: 'none',
-              borderColor: theme.palette.divider,
-            }}
-          >
-            Export Reports
-          </Button>
-        </Box>
-      </Card>
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5, position: 'relative' }}>
+      {/* ── 1. Hero Welcome Header (Glassmorphic Luxury Command Bar) ── */}
+      <CampusCommandBanner
+        user={user}
+        activeSession={activeSession}
+        loadingSession={loadingSession}
+        ratio={studentFacultyRatio}
+        badgeText={isSuperAdmin ? 'SUPER ADMIN COMMAND CENTER' : 'COLLEGE ADMIN PORTAL'}
+        actions={commandActions}
+      />
 
       {/* ── 2. Executive Institutional Vital Signs Strip ──────────────────── */}
       <Grid container spacing={2}>
@@ -768,15 +546,13 @@ export const AdminDashboard = () => {
       <Grid container spacing={3}>
         {kpiCards.map((kpi) => (
           <Grid item xs={12} sm={6} md={3} key={kpi.label}>
-            <KpiCard
+            <GlassStatCard
               label={kpi.label}
               subLabel={kpi.subLabel}
               value={kpi.value}
               route={kpi.route}
               icon={kpi.icon}
               isLoading={loadingStats}
-              isError={errorStats}
-              onRetry={refetchStats}
               color={kpi.color}
             />
           </Grid>

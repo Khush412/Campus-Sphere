@@ -7,6 +7,7 @@ import theme from '../theme/theme';
 const ThemeContext = createContext({
   mode: 'light',
   toggleTheme: () => {},
+  setMode: () => {},
   colorPreset: 'indigo',
   setColorPreset: () => {},
 });
@@ -39,7 +40,7 @@ export const CustomThemeProvider = ({ children }) => {
   const activeTheme = theme(mode, colorPreset);
 
   return (
-    <ThemeContext.Provider value={{ mode, toggleTheme, colorPreset, setColorPreset }}>
+    <ThemeContext.Provider value={{ mode, toggleTheme, setMode, colorPreset, setColorPreset }}>
       <MuiThemeProvider theme={activeTheme}>
         <CssBaseline />
         {children}

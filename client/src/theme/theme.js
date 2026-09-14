@@ -241,6 +241,77 @@ const getDesignTokens = (mode, presetName = 'indigo') => {
           },
         },
       },
+      MuiCircularProgress: {
+        styleOverrides: {
+          root: {
+            position: 'relative',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            verticalAlign: 'middle',
+            '& svg': {
+              display: 'none',
+            },
+            '&::before': {
+              content: '""',
+              position: 'absolute',
+              inset: 0,
+              borderRadius: '50%',
+              background: `conic-gradient(from 0deg, transparent 0%, ${colors.primary.main}20 30%, ${colors.primary.main} 65%, ${colors.secondary?.light || '#38bdf8'} 90%, #ffffff 99%, transparent 100%)`,
+              WebkitMask: 'radial-gradient(farthest-side, transparent calc(100% - 2.5px), #fff calc(100% - 2px))',
+              mask: 'radial-gradient(farthest-side, transparent calc(100% - 2.5px), #fff calc(100% - 2px))',
+              filter: `drop-shadow(0 0 4px ${colors.primary.main}aa)`,
+              animation: 'csMuiConicSpin 0.95s cubic-bezier(0.4, 0, 0.2, 1) infinite',
+            },
+            '&::after': {
+              content: '""',
+              position: 'absolute',
+              width: '32%',
+              height: '32%',
+              borderRadius: '50%',
+              background: `radial-gradient(circle at 35% 30%, #ffffff 0%, ${colors.primary.main} 55%, #0f172a 100%)`,
+              boxShadow: `0 0 6px 1px ${colors.primary.main}88`,
+              animation: 'csMuiPearlPulse 1.6s ease-in-out infinite',
+            },
+            '@keyframes csMuiConicSpin': {
+              '0%': { transform: 'rotate(0deg)' },
+              '100%': { transform: 'rotate(360deg)' },
+            },
+            '@keyframes csMuiPearlPulse': {
+              '0%, 100%': { transform: 'scale(0.85)', opacity: 0.8 },
+              '50%': { transform: 'scale(1.2)', opacity: 1 },
+            },
+          },
+        },
+      },
+      MuiSkeleton: {
+        styleOverrides: {
+          root: {
+            borderRadius: 8,
+            backgroundColor: mode === 'light'
+              ? 'rgba(15, 23, 42, 0.06)'
+              : 'rgba(255, 255, 255, 0.06)',
+            '&::after': {
+              background: mode === 'light'
+                ? `linear-gradient(90deg, transparent, ${colors.primary.main}14, transparent)`
+                : `linear-gradient(90deg, transparent, ${colors.primary.main}28, transparent)`,
+            },
+          },
+        },
+      },
+      MuiLinearProgress: {
+        styleOverrides: {
+          root: {
+            borderRadius: 6,
+            backgroundColor: mode === 'light' ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.08)',
+            overflow: 'hidden',
+          },
+          bar: {
+            borderRadius: 6,
+            background: colors.gradient,
+          },
+        },
+      },
     },
     custom: {
       surface: {
