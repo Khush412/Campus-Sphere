@@ -316,3 +316,21 @@ export const useGradeSubmissionMutation = () => {
     },
   });
 };
+
+export const useSendAssignmentReminderMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ assignmentId, studentId, customMessage }) => {
+      const response = await api.post(`/faculty-assignments/${assignmentId}/remind`, {
+        studentId,
+        customMessage,
+      });
+      return response.data?.data || response.data;
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['assignment-submissions', variables.assignmentId] });
+      queryClient.invalidateQueries({ queryKey: ['faculty-assignments'] });
+    },
+  });
+};
+

@@ -584,7 +584,13 @@ export const HodDashboard = () => {
                   </TableRow>
                 ) : (
                   feeDefaulters.map((student) => {
-                    const totalDues = (student.feeDues?.tuition || 0) + (student.feeDues?.hostel || 0) + (student.feeDues?.library || 0) + (student.feeDues?.lab || 0);
+                    const totalDues =
+                      (student.feeDues?.tuition || 0) +
+                      (student.feeDues?.hostel || 0) +
+                      (student.feeDues?.library || 0) +
+                      (student.feeDues?.lab || 0) +
+                      (student.feeDues?.extracurricular || 0) +
+                      (student.feeDues?.misc || 0);
                     return (
                       <TableRow key={student.id} hover>
                         <TableCell>

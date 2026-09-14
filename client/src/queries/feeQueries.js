@@ -41,7 +41,8 @@ export const usePayStudentFeeMutation = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['student-receipts'] });
-      queryClient.invalidateQueries({ queryKey: ['user-profile'] }); // Refresh profile to show CLEARED status
+      queryClient.invalidateQueries({ queryKey: ['student-fee-receipts'] });
+      queryClient.invalidateQueries({ queryKey: ['my-profile'] });
     },
   });
 };
@@ -59,6 +60,25 @@ export const useGenerateBulkFeesMutation = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       queryClient.invalidateQueries({ queryKey: ['department-fees'] });
+      queryClient.invalidateQueries({ queryKey: ['my-profile'] });
+    },
+  });
+};
+
+/**
+ * Mutation for Admins & HODs to send fee due reminder notifications
+ */
+export const useSendFeeRemindersMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) => {
+      const response = await api.post('/fees/remind', payload);
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['department-fees'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 };

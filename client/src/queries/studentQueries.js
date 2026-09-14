@@ -318,7 +318,8 @@ export const usePayStudentFeeMutation = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['student-fee-receipts'] });
-      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['student-receipts'] });
+      queryClient.invalidateQueries({ queryKey: ['my-profile'] });
     },
   });
 };
@@ -334,7 +335,7 @@ export const useUpdateStudentProfileMutation = () => {
       return response.data?.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['my-profile'] });
     },
   });
 };

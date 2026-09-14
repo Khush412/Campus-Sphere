@@ -110,6 +110,8 @@ export const CommandPalette = ({ open, onClose }) => {
         { id: 'nav-faculty-assign', type: 'NAV', text: 'Faculty Allocations Desk', icon: <NavigationOutlined />, path: '/admin/faculty-assignments' },
         { id: 'nav-idcards', type: 'NAV', text: 'ID Cards Printing Studio', icon: <NavigationOutlined />, path: '/admin/id-cards' },
         { id: 'nav-feeclearance', type: 'NAV', text: 'Fee Dues & Clearance Desk', icon: <NavigationOutlined />, path: '/admin/fee-clearance' },
+        { id: 'nav-feemanagement', type: 'NAV', text: 'Institutional Fee Management & Structure', icon: <NavigationOutlined />, path: '/admin/fee-management' },
+        { id: 'nav-admin-exams', type: 'NAV', text: 'College Examinations & Datesheets', icon: <NavigationOutlined />, path: '/admin/examinations' },
         { id: 'nav-placements', type: 'NAV', text: 'Corporate Placements & Drives', icon: <NavigationOutlined />, path: '/admin/placements' },
         { id: 'nav-admin-leaves', type: 'NAV', text: 'Leave Management Oversight', icon: <NavigationOutlined />, path: '/admin/leave-management' },
         { id: 'nav-admin-complaints', type: 'NAV', text: 'Campus Maintenance & Complaints', icon: <NavigationOutlined />, path: '/admin/complaints' },

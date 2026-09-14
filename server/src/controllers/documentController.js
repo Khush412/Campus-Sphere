@@ -37,8 +37,41 @@ const updateDocumentStatus = asyncHandler(async (req, res) => {
   return successResponse(res, 200, 'Document request updated successfully', doc);
 });
 
+/**
+ * @desc    Upload document to department vault
+ * @route   POST /api/v1/documents/vault
+ * @access  Private/SuperAdmin/CollegeAdmin/HOD
+ */
+const createVaultDocument = asyncHandler(async (req, res) => {
+  const doc = await documentService.createVaultDocument(req.body, req.file, req.user, req);
+  return successResponse(res, 201, 'Vault document uploaded successfully', doc);
+});
+
+/**
+ * @desc    List vault documents
+ * @route   GET /api/v1/documents/vault
+ * @access  Private/SuperAdmin/CollegeAdmin/HOD/Faculty
+ */
+const getVaultDocuments = asyncHandler(async (req, res) => {
+  const docs = await documentService.getVaultDocuments(req.query, req.user);
+  return successResponse(res, 200, 'Vault documents retrieved successfully', docs);
+});
+
+/**
+ * @desc    Delete vault document
+ * @route   DELETE /api/v1/documents/vault/:id
+ * @access  Private/SuperAdmin/CollegeAdmin/HOD
+ */
+const deleteVaultDocument = asyncHandler(async (req, res) => {
+  const result = await documentService.deleteVaultDocument(req.params.id, req.user, req);
+  return successResponse(res, 200, 'Vault document deleted successfully', result);
+});
+
 module.exports = {
   createDocumentRequest,
   getDocumentRequests,
   updateDocumentStatus,
+  createVaultDocument,
+  getVaultDocuments,
+  deleteVaultDocument,
 };

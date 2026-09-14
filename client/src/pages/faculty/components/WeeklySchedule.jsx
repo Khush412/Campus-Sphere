@@ -44,11 +44,9 @@ export const WeeklySchedule = ({ schedule = [] }) => {
     return new Date().toLocaleDateString('en-US', { weekday: 'long' });
   }, []);
 
-  const MAX_DAYS = 4;
   const displayedSchedule = useMemo(() => {
     if (!Array.isArray(schedule)) return [];
-    // Prioritize today's entry and upcoming days, or first 4 days
-    return schedule.slice(0, MAX_DAYS);
+    return schedule;
   }, [schedule]);
 
   return (

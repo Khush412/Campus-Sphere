@@ -76,9 +76,8 @@ router.get('/audit-logs', adminGuard, asyncHandler(userController.getAuditLogs))
  */
 router.get('/insights', adminGuard, asyncHandler(userController.getInsights));
 
-router.get('/:id', adminAndHodGuard, asyncHandler(userController.getUser));
-
 router.get('/department/:departmentId/fees', adminAndHodGuard, asyncHandler(userController.getDepartmentFees));
+router.get('/:id', adminAndHodGuard, asyncHandler(userController.getUser));
 
 /**
  * @openapi

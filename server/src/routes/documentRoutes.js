@@ -6,10 +6,34 @@ const validate = require('../middlewares/validate');
 const { createDocumentRequestSchema } = require('../validators/documentValidator');
 const ROLES = require('../constants/roles');
 
+const multer = require('multer');
+const upload = multer({ dest: 'uploads/' });
+
 const router = express.Router();
 
 router.use(authMiddleware);
 
+// Department Document Vault endpoints
+router.post(
+  '/vault',
+  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.HOD),
+  upload.single('file'),
+  documentController.createVaultDocument
+);
+
+router.get(
+  '/vault',
+  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.HOD, ROLES.FACULTY),
+  documentController.getVaultDocuments
+);
+
+router.delete(
+  '/vault/:id',
+  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.HOD),
+  documentController.deleteVaultDocument
+);
+
+// Student Document Request endpoints
 router.post(
   '/',
   roleMiddleware(ROLES.STUDENT),

@@ -276,7 +276,7 @@ const submitAssignment = asyncHandler(async (req, res, next) => {
  */
 const getAssignmentSubmissions = asyncHandler(async (req, res, next) => {
   const assignment = await Assignment.findById(req.params.id)
-    .populate('subjectId', 'name code')
+    .populate('subjectId', 'name code semester departmentId')
     .populate({
       path: 'submissions.studentId',
       select: 'name email rollNumber group',
@@ -286,6 +286,43 @@ const getAssignmentSubmissions = asyncHandler(async (req, res, next) => {
     return next(new AppError('Assignment not found', 404, ERROR_CODES.NOT_FOUND));
   }
 
+  // Find enrolled active students matching assignment cohort
+  const User = require('../models/User');
+  const studentFilter = {
+    role: 'STUDENT',
+    status: 'ACTIVE',
+    semester: assignment.semester,
+  };
+  if (assignment.group && assignment.group !== 'ALL') {
+    studentFilter.group = assignment.group;
+  }
+  if (assignment.subjectId && assignment.subjectId.departmentId) {
+    studentFilter.$or = [
+      { departmentId: assignment.subjectId.departmentId },
+      { departmentId: null },
+      { departmentId: { $exists: false } },
+    ];
+  }
+
+  const enrolledStudents = await User.find(studentFilter)
+    .select('name email rollNumber group')
+    .lean();
+
+  const submittedStudentIds = new Set(
+    (assignment.submissions || []).map((s) => String(s.studentId?._id || s.studentId))
+  );
+
+  const pendingStudents = enrolledStudents.filter(
+    (st) => !submittedStudentIds.has(String(st._id))
+  );
+
+  const stats = {
+    totalEligible: enrolledStudents.length,
+    submittedCount: (assignment.submissions || []).length,
+    pendingCount: pendingStudents.length,
+    gradedCount: (assignment.submissions || []).filter((s) => s.status === 'GRADED').length,
+  };
+
   return successResponse(res, 200, 'Assignment submissions retrieved successfully', {
     assignment: {
       id: assignment._id,
@@ -293,8 +330,12 @@ const getAssignmentSubmissions = asyncHandler(async (req, res, next) => {
       dueDate: assignment.dueDate,
       maxMarks: assignment.maxMarks,
       subject: assignment.subjectId,
+      semester: assignment.semester,
+      group: assignment.group,
     },
     submissions: assignment.submissions || [],
+    pendingStudents,
+    stats,
   });
 });
 
@@ -334,6 +375,121 @@ const gradeSubmission = asyncHandler(async (req, res, next) => {
   return successResponse(res, 200, 'Submission graded successfully', sub);
 });
 
+/**
+ * @desc    Send in-app reminder to pending students for an assignment
+ * @route   POST /api/v1/faculty-assignments/:id/remind
+ * @access  Private/Faculty/Admin/HOD
+ */
+const sendAssignmentReminder = asyncHandler(async (req, res, next) => {
+  const { studentId, customMessage } = req.body;
+  const assignment = await Assignment.findById(req.params.id).populate('subjectId', 'name code departmentId');
+
+  if (!assignment) {
+    return next(new AppError('Assignment not found', 404, ERROR_CODES.NOT_FOUND));
+  }
+
+  // Check authorization: faculty uploader or admin or HOD
+  const isUploader = String(assignment.uploadedBy) === String(req.user.id);
+  const isPrivileged = ['SUPER_ADMIN', 'COLLEGE_ADMIN', 'HOD'].includes(req.user.role);
+  if (!isUploader && !isPrivileged) {
+    return next(new AppError('Unauthorized to send reminders for this assignment', 403, ERROR_CODES.FORBIDDEN));
+  }
+
+  const User = require('../models/User');
+  const notificationService = require('../services/notificationService');
+
+  const formattedDueDate = assignment.dueDate
+    ? new Date(assignment.dueDate).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : 'soon';
+
+  const defaultMsg = `Reminder: Please submit your coursework for "${assignment.title}" (${assignment.subjectId?.name || 'Subject'}). Submission deadline: ${formattedDueDate}.`;
+  const notificationMessage = customMessage ? customMessage.trim() : defaultMsg;
+  const notificationTitle = `📝 Assignment Due: ${assignment.title}`;
+
+  if (studentId) {
+    // Target a single student
+    const student = await User.findById(studentId);
+    if (!student) {
+      return next(new AppError('Target student not found', 404, ERROR_CODES.NOT_FOUND));
+    }
+
+    await notificationService.createNotification({
+      recipientId: student._id,
+      title: notificationTitle,
+      message: notificationMessage,
+      category: 'ASSIGNMENT',
+      link: '/student/assignments',
+      senderId: req.user.id,
+      metadata: {
+        assignmentId: assignment._id,
+        subjectId: assignment.subjectId?._id,
+        dueDate: assignment.dueDate,
+      },
+    });
+
+    return successResponse(res, 200, `Reminder successfully sent to ${student.name}`, {
+      remindedCount: 1,
+      studentIds: [student._id],
+    });
+  }
+
+  // Batch reminder for all pending enrolled students
+  const studentFilter = {
+    role: 'STUDENT',
+    status: 'ACTIVE',
+    semester: assignment.semester,
+  };
+  if (assignment.group && assignment.group !== 'ALL') {
+    studentFilter.group = assignment.group;
+  }
+  if (assignment.subjectId && assignment.subjectId.departmentId) {
+    studentFilter.$or = [
+      { departmentId: assignment.subjectId.departmentId },
+      { departmentId: null },
+      { departmentId: { $exists: false } },
+    ];
+  }
+
+  const enrolledStudents = await User.find(studentFilter).select('_id name');
+  const submittedIds = new Set((assignment.submissions || []).map((s) => String(s.studentId?._id || s.studentId)));
+  const pendingStudents = enrolledStudents.filter((st) => !submittedIds.has(String(st._id)));
+
+  if (pendingStudents.length === 0) {
+    return successResponse(res, 200, 'All students have already submitted this assignment', {
+      remindedCount: 0,
+      studentIds: [],
+    });
+  }
+
+  const recipientIds = pendingStudents.map((s) => s._id);
+  await notificationService.createBulkNotifications(recipientIds, {
+    title: notificationTitle,
+    message: notificationMessage,
+    category: 'ASSIGNMENT',
+    link: '/student/assignments',
+    senderId: req.user.id,
+    metadata: {
+      assignmentId: assignment._id,
+      subjectId: assignment.subjectId?._id,
+      dueDate: assignment.dueDate,
+    },
+  });
+
+  return successResponse(
+    res,
+    200,
+    `Successfully sent due reminders to ${pendingStudents.length} pending student(s)`,
+    {
+      remindedCount: pendingStudents.length,
+      studentIds: recipientIds,
+    }
+  );
+});
+
 module.exports = {
   createAssignment,
   getAssignments,
@@ -343,4 +499,5 @@ module.exports = {
   submitAssignment,
   getAssignmentSubmissions,
   gradeSubmission,
+  sendAssignmentReminder,
 };

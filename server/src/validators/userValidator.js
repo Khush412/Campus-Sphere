@@ -71,6 +71,9 @@ const updateUserSchema = z.object({
     hostel: z.number().min(0).optional(),
     library: z.number().min(0).optional(),
     lab: z.number().min(0).optional(),
+    extracurricular: z.number().min(0).optional(),
+    misc: z.number().min(0).optional(),
+    miscReason: z.string().max(100).optional().or(z.literal('')),
   }).optional(),
 }).superRefine((data, ctx) => {
   if (data.role === 'HOD') {

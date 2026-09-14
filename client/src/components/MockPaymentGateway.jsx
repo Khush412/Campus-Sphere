@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Dialog,
   Typography,
@@ -29,36 +29,58 @@ const MockPaymentGateway = ({ open, onClose, totalDues, onPaymentSuccess }) => {
   const [step, setStep] = useState(0); // 0: Method, 1: Details, 2: Processing, 3: Success
   const [method, setMethod] = useState(null);
   const [processingText, setProcessingText] = useState('Connecting to secure bank gateway...');
+  const timeoutsRef = useRef([]);
+
+  const clearAllTimeouts = () => {
+    timeoutsRef.current.forEach((t) => clearTimeout(t));
+    timeoutsRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => {
+      clearAllTimeouts();
+    };
+  }, []);
 
   // Reset state when opened
   useEffect(() => {
     if (open) {
+      clearAllTimeouts();
       setStep(0);
       setMethod(null);
       setProcessingText('Connecting to secure bank gateway...');
     }
   }, [open]);
 
+  const handleClose = () => {
+    clearAllTimeouts();
+    if (onClose) onClose();
+  };
+
   const handlePay = () => {
+    clearAllTimeouts();
     setStep(2); // Processing
     
-    // Simulate realistic processing delay
-    setTimeout(() => {
+    // Simulate realistic processing delay with safe cleanup refs
+    const t1 = setTimeout(() => {
       setProcessingText('Verifying OTP & Authorizing...');
       
-      setTimeout(() => {
+      const t2 = setTimeout(() => {
         setProcessingText('Generating Institutional Receipt...');
         
-        setTimeout(() => {
+        const t3 = setTimeout(() => {
           setStep(3); // Success
           
-          setTimeout(() => {
+          const t4 = setTimeout(() => {
             onPaymentSuccess();
           }, 1500); // Wait 1.5s on success screen before closing and refreshing
-          
+          timeoutsRef.current.push(t4);
         }, 1200);
+        timeoutsRef.current.push(t3);
       }, 1500);
+      timeoutsRef.current.push(t2);
     }, 1500);
+    timeoutsRef.current.push(t1);
   };
 
   const renderMethodSelection = () => (
@@ -199,7 +221,7 @@ const MockPaymentGateway = ({ open, onClose, totalDues, onPaymentSuccess }) => {
   return (
     <Dialog
       open={open}
-      onClose={step === 2 ? undefined : onClose} // Prevent closing while processing
+      onClose={step === 2 ? undefined : handleClose} // Prevent closing while processing
       maxWidth="sm"
       fullWidth
       PaperProps={{
@@ -219,7 +241,7 @@ const MockPaymentGateway = ({ open, onClose, totalDues, onPaymentSuccess }) => {
               <LockIcon sx={{ color: '#10b981', fontSize: 20 }} /> Secure Checkout
             </Typography>
             {step === 0 && (
-              <IconButton onClick={onClose} size="small"><CloseIcon /></IconButton>
+              <IconButton onClick={handleClose} size="small"><CloseIcon /></IconButton>
             )}
           </Box>
         )}

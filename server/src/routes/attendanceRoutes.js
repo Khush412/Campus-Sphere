@@ -20,14 +20,14 @@ router.post(
 // Route to get a student's attendance summary
 router.get(
   '/student/:studentId',
-  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.FACULTY, ROLES.STUDENT),
+  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.HOD, ROLES.FACULTY, ROLES.STUDENT),
   attendanceController.getStudentAttendanceSummary
 );
 
 // Single-record mark (legacy, backward compat)
 router.post(
   '/single',
-  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.HOD, ROLES.FACULTY),
+  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.HOD, ROLES.FACULTY),
   validate(markAttendanceSchema),
   attendanceController.markAttendance
 );
@@ -35,7 +35,7 @@ router.post(
 // Bulk mark for HOD / Faculty
 router.post(
   '/bulk',
-  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.HOD, ROLES.FACULTY),
+  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.HOD, ROLES.FACULTY),
   validate(submitAttendanceSchema),
   attendanceController.bulkMarkAttendance
 );
@@ -43,14 +43,14 @@ router.post(
 // Per-student attendance % summary with at-risk flag for HOD
 router.get(
   '/summary',
-  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.HOD, ROLES.FACULTY),
+  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.HOD, ROLES.FACULTY),
   attendanceController.getAttendanceSummary
 );
 
 // HOD approves medical leave
 router.patch(
   '/:id/approve-medical',
-  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.HOD),
+  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.HOD),
   attendanceController.approveMedicalLeave
 );
 

@@ -54,14 +54,16 @@ export const StudentFeesPage = () => {
   const studentMeta = profile?.profileMeta || {};
 
   const feeStatus = currentUser?.feeStatus || 'CLEARED';
-  const feeDues = currentUser?.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0 };
+  const feeDues = currentUser?.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0, extracurricular: 0, misc: 0, miscReason: '' };
   const noDuesIssuedAt = currentUser?.noDuesIssuedAt;
 
   const totalDues =
     Number(feeDues.tuition || 0) +
     Number(feeDues.hostel || 0) +
     Number(feeDues.library || 0) +
-    Number(feeDues.lab || 0);
+    Number(feeDues.lab || 0) +
+    Number(feeDues.extracurricular || 0) +
+    Number(feeDues.misc || 0);
 
   const clearanceLabel =
     feeStatus === 'OVERDUE'
@@ -78,6 +80,10 @@ export const StudentFeesPage = () => {
     { key: 'lab', head: 'Laboratory & Computer Facility Fee', baseAmount: 8500 },
     { key: 'library', head: 'Library & Learning Resources Fee', baseAmount: 3000 },
     { key: 'hostel', head: 'Hostel & Residential Accommodation Fee', baseAmount: 6500 },
+    { key: 'extracurricular', head: 'Extracurricular & Activity Fee', baseAmount: 2000 },
+    ...(Number(feeDues.misc || 0) > 0 || feeDues.miscReason ? [
+      { key: 'misc', head: feeDues.miscReason ? `Miscellaneous Fees (${feeDues.miscReason})` : 'Miscellaneous Fees', baseAmount: Number(feeDues.misc || 0) }
+    ] : []),
   ];
 
   const totalBaseFee = receipts?.[0]?.totalBaseFee || baseFeeStructure.reduce((acc, item) => acc + item.baseAmount, 0);
@@ -484,6 +490,7 @@ export const StudentFeesPage = () => {
               setOpenPayModal(false);
             },
             onError: (err) => {
+              setOpenPayModal(false);
               showToast(err.response?.data?.message || err.message || 'Payment failed', { severity: 'error' });
             },
           });

@@ -59,7 +59,7 @@ export const StudentFeeReceiptPage = () => {
         <Button
           variant="outlined"
           startIcon={<BackIcon />}
-          onClick={() => navigate('/student/fees')}
+          onClick={() => navigate(-1)}
           sx={{ borderRadius: '12px', fontWeight: 800, textTransform: 'none' }}
         >
           Back to Fee Dues
@@ -98,7 +98,7 @@ export const StudentFeeReceiptPage = () => {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
             The requested fee payment receipt could not be retrieved or you do not have permission to view it.
           </Typography>
-          <Button variant="contained" onClick={() => navigate('/student/fees')} sx={{ borderRadius: '12px', fontWeight: 800 }}>
+          <Button variant="contained" onClick={() => navigate(-1)} sx={{ borderRadius: '12px', fontWeight: 800 }}>
             Return to Fee Statement
           </Button>
         </Paper>

@@ -36,10 +36,17 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 const getPriorityChipSx = (priority) => {
-  if (priority === 'high') {
+  const p = (priority || '').toLowerCase();
+  if (p === 'high' || p === 'urgent') {
     return {
       bgcolor: 'rgba(239, 68, 68, 0.1)',
       color: 'error.main',
+    };
+  }
+  if (p === 'medium') {
+    return {
+      bgcolor: 'rgba(245, 158, 11, 0.1)',
+      color: 'warning.main',
     };
   }
   return {
@@ -155,7 +162,7 @@ export const NoticesAndEvents = ({ notices = [], events = [] }) => {
                         fontSize: '0.7rem',
                         fontWeight: 700,
                         height: 22,
-                        ...getPriorityChipSx(notice.priority),
+                        ...getPriorityChipSx(notice.priority || notice.urgency),
                       }}
                     />
                   }

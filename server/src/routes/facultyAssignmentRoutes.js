@@ -44,6 +44,12 @@ router.patch(
   facultyAssignmentController.gradeSubmission
 );
 
+router.post(
+  '/:id/remind',
+  roleMiddleware(ROLES.SUPER_ADMIN, ROLES.COLLEGE_ADMIN, ROLES.HOD, ROLES.FACULTY),
+  facultyAssignmentController.sendAssignmentReminder
+);
+
 const multer = require('multer');
 const path = require('path');
 const storage = multer.diskStorage({

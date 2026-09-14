@@ -28,6 +28,7 @@ import {
   Delete as DeleteIcon,
   Publish as PublishIcon,
   Archive as ArchiveIcon,
+  NotificationsActiveOutlined as RemindIcon,
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
 import StatusChip from '../../components/StatusChip';
@@ -313,6 +314,19 @@ export const AssignmentCard = ({
               >
                 <SubmissionsIcon fontSize="small" sx={{ mr: 1.5, color: 'warning.main' }} />
                 Close Submissions
+              </MenuItem>
+            )}
+
+            {/* Remind Pending Students Action */}
+            {assignment.status === 'PUBLISHED' && onView && (
+              <MenuItem
+                onClick={() => {
+                  onView(assignment);
+                  handleMenuClose();
+                }}
+              >
+                <RemindIcon fontSize="small" sx={{ mr: 1.5, color: 'primary.main' }} />
+                Remind Pending Students
               </MenuItem>
             )}
 

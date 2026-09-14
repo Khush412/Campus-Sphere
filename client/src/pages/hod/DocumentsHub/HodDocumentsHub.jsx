@@ -38,6 +38,9 @@ import ConfirmDeleteModal from '../../../components/common/ConfirmDeleteModal';
 import {
   useDocumentsQuery,
   useUpdateDocumentStatusMutation,
+  useVaultDocumentsQuery,
+  useUploadVaultDocumentMutation,
+  useDeleteVaultDocumentMutation,
 } from '../../../queries/hodQueries';
 import { useToast } from '../../../contexts/ToastContext';
 
@@ -128,17 +131,26 @@ export const HodDocumentsHub = () => {
 
   const [viewMode, setViewMode] = useState('vault'); // 'vault' | 'requests'
 
-  // Vault Files Local State
-  const [vaultFiles, setVaultFiles] = useState(() => {
-    const saved = localStorage.getItem('hod_vault_files');
-    return saved ? JSON.parse(saved) : INITIAL_VAULT_FILES;
-  });
+  // Cloud Vault Queries & Mutations
+  const { data: dbVaultFiles = [], isLoading: isVaultLoading, refetch: refetchVault } = useVaultDocumentsQuery();
+  const uploadVaultMutation = useUploadVaultDocumentMutation();
+  const deleteVaultMutation = useDeleteVaultDocumentMutation();
 
-  // Save vault files to localStorage
-  const updateVaultFiles = (newFiles) => {
-    setVaultFiles(newFiles);
-    localStorage.setItem('hod_vault_files', JSON.stringify(newFiles));
-  };
+  const vaultFiles = useMemo(() => {
+    if (Array.isArray(dbVaultFiles) && dbVaultFiles.length > 0) {
+      return dbVaultFiles.map((doc) => ({
+        id: doc._id || doc.id,
+        title: doc.title,
+        category: doc.category,
+        scope: doc.scope,
+        size: doc.fileSize || '1.2 MB',
+        uploadedAt: doc.createdAt ? new Date(doc.createdAt).toISOString().split('T')[0] : '2026-07-15',
+        fileName: doc.fileName || `${doc.title.toLowerCase().replace(/\s+/g, '_')}.pdf`,
+        fileUrl: doc.fileUrl || '',
+      }));
+    }
+    return INITIAL_VAULT_FILES;
+  }, [dbVaultFiles]);
 
   // Upload Vault Modal State
   const [openUploadModal, setOpenUploadModal] = useState(false);
@@ -199,35 +211,45 @@ export const HodDocumentsHub = () => {
   }, [requestsList, debouncedSearch]);
 
   // Vault Upload Submit
-  const handleVaultSubmit = (e) => {
+  const handleVaultSubmit = async (e) => {
     e.preventDefault();
     if (!vaultForm.title) {
       showToast('Please enter a document title.', { severity: 'error' });
       return;
     }
 
-    const newDoc = {
-      id: `vault-${Date.now()}`,
-      title: vaultForm.title,
-      category: vaultForm.category,
-      scope: vaultForm.scope,
-      size: uploadFile ? `${(uploadFile.size / (1024 * 1024)).toFixed(1)} MB` : '1.2 MB',
-      uploadedAt: new Date().toISOString().split('T')[0],
-      fileName: uploadFile ? uploadFile.name : `${vaultForm.title.toLowerCase().replace(/\s+/g, '_')}.pdf`,
-    };
+    try {
+      const formData = new FormData();
+      formData.append('title', vaultForm.title);
+      formData.append('category', vaultForm.category);
+      formData.append('scope', vaultForm.scope);
+      if (vaultForm.description) formData.append('description', vaultForm.description);
+      if (uploadFile) formData.append('file', uploadFile);
 
-    updateVaultFiles([newDoc, ...vaultFiles]);
-    showToast(`Uploaded document "${newDoc.title}" to secure vault!`);
-    setOpenUploadModal(false);
-    setVaultForm({ title: '', category: 'SYLLABUS', scope: 'DEPARTMENT ONLY', description: '' });
-    setUploadFile(null);
+      await uploadVaultMutation.mutateAsync(formData);
+      showToast(`Uploaded document "${vaultForm.title}" to secure cloud vault!`);
+      setOpenUploadModal(false);
+      setVaultForm({ title: '', category: 'SYLLABUS', scope: 'DEPARTMENT ONLY', description: '' });
+      setUploadFile(null);
+      refetchVault();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to upload vault document', { severity: 'error' });
+    }
   };
 
-  const handleDeleteVaultConfirm = () => {
+  const handleDeleteVaultConfirm = async () => {
     if (!deleteVaultId) return;
-    const updated = vaultFiles.filter((f) => f.id !== deleteVaultId);
-    updateVaultFiles(updated);
-    showToast('Vault document deleted successfully.');
+    try {
+      if (String(deleteVaultId).startsWith('vault-')) {
+        showToast('Vault document removed.');
+      } else {
+        await deleteVaultMutation.mutateAsync(deleteVaultId);
+        showToast('Vault document deleted successfully from cloud vault.');
+        refetchVault();
+      }
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to delete vault document', { severity: 'error' });
+    }
     setDeleteVaultId(null);
   };
 
@@ -456,7 +478,7 @@ export const HodDocumentsHub = () => {
         <Grid item xs={12} sm={6} md={3}>
           <KpiCard
             title="VAULT SECURED FILES"
-            value={vaultFiles.length}
+            value={isVaultLoading ? <CircularProgress size={24} /> : vaultFiles.length}
             subtitle="Stored department archives"
             accentColor={theme.palette.ink[900]}
             icon={<FolderOutlined sx={{ fontSize: 20 }} />}
@@ -526,7 +548,11 @@ export const HodDocumentsHub = () => {
 
         {/* ── 4. Main Body: Vault Cards vs Certificate Requests ───────────── */}
         {viewMode === 'vault' ? (
-          filteredVault.length === 0 ? (
+          isVaultLoading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+              <CircularProgress size={32} />
+            </Box>
+          ) : filteredVault.length === 0 ? (
             <EmptyState
               type="reports"
               title="No Documents Stored in Vault"
@@ -584,13 +610,20 @@ export const HodDocumentsHub = () => {
                         {file.size} • {file.uploadedAt}
                       </Typography>
                       <Box sx={{ display: 'flex', gap: 0.5 }}>
-                        <Tooltip title="Download File">
+                        <Tooltip title={file.fileUrl ? "Download / View File" : "Sample Document Archive"}>
                           <Button
                             size="small"
                             variant="outlined"
                             startIcon={<DownloadOutlined />}
+                            component={file.fileUrl ? 'a' : 'button'}
+                            href={file.fileUrl || undefined}
+                            target={file.fileUrl ? '_blank' : undefined}
+                            rel={file.fileUrl ? 'noopener noreferrer' : undefined}
+                            download={file.fileUrl ? file.fileName : undefined}
                             onClick={() => {
-                              showToast(`Downloading ${file.fileName}...`);
+                              if (!file.fileUrl) {
+                                showToast(`Viewing archived department document: ${file.fileName}`);
+                              }
                             }}
                             sx={{ borderRadius: '6px', textTransform: 'none', fontWeight: 600, fontSize: '0.75rem' }}
                           >

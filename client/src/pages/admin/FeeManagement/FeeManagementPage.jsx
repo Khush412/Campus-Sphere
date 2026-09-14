@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
-  Box, Typography, Card, CardContent, FormControl, InputLabel, Select, MenuItem, Button, Grid, Alert, Snackbar, Switch, FormControlLabel, TextField, Divider, InputAdornment, useTheme
+  Box, Typography, Card, CardContent, FormControl, InputLabel, Select, MenuItem, Button, Grid, Alert, Snackbar, Switch, FormControlLabel, TextField, Divider, InputAdornment, useTheme,
+  Dialog, DialogTitle, DialogContent, DialogActions, Chip, RadioGroup, Radio, CircularProgress, IconButton
 } from '@mui/material';
 import WalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import SettingsIcon from '@mui/icons-material/Settings';
@@ -9,8 +10,13 @@ import AssignmentIcon from '@mui/icons-material/Assignment';
 import PeopleIcon from '@mui/icons-material/People';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CampaignIcon from '@mui/icons-material/Campaign';
+import SendIcon from '@mui/icons-material/Send';
+import CloseIcon from '@mui/icons-material/Close';
+import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
+import DownloadIcon from '@mui/icons-material/Download';
 import { useDepartmentsQuery, useBranchesQuery } from '../../../queries/collegeQueries';
-import { useGenerateBulkFeesMutation } from '../../../queries/feeQueries';
+import { useGenerateBulkFeesMutation, useSendFeeRemindersMutation } from '../../../queries/feeQueries';
 import { useUsersQuery } from '../../../queries/userQueries';
 
 export const FeeManagementPage = () => {
@@ -21,12 +27,14 @@ export const FeeManagementPage = () => {
   // Use a query to fetch users for quick dashboard KPIs
   const { data: usersResponse } = useUsersQuery({ role: 'STUDENT', limit: 10000 });
   const generateBulkFees = useGenerateBulkFeesMutation();
+  const sendFeeReminders = useSendFeeRemindersMutation();
 
-  const students = usersResponse?.data || [];
+  const students = useMemo(() => usersResponse?.data || [], [usersResponse?.data]);
   const totalStudents = students.length;
   const clearedStudents = students.filter(s => s.feeStatus === 'CLEARED').length;
   const defaulterStudents = students.filter(s => s.feeStatus === 'PENDING').length;
   const overdueStudents = students.filter(s => s.feeStatus === 'OVERDUE').length;
+  const totalUnpaidStudents = defaulterStudents + overdueStudents;
 
   const [departmentId, setDepartmentId] = useState('');
   const [branchId, setBranchId] = useState('');
@@ -36,6 +44,12 @@ export const FeeManagementPage = () => {
     tuition: 45000, lab: 8500, library: 3000, hostel: 6500, extracurricular: 2000, misc: 0, miscReason: '',
   });
   const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
+
+  // Fee Reminder Broadcast State
+  const [reminderDialogOpen, setReminderDialogOpen] = useState(false);
+  const [reminderScope, setReminderScope] = useState('ALL'); // 'ALL' or 'COHORT'
+  const [customReminderTitle, setCustomReminderTitle] = useState('⚠️ Urgent: Semester Fee Due Reminder');
+  const [customReminderMsg, setCustomReminderMsg] = useState('');
 
   const handleCustomFeeChange = (field) => (e) => setCustomFees(prev => ({ ...prev, [field]: e.target.value }));
 
@@ -58,6 +72,213 @@ export const FeeManagementPage = () => {
     });
   };
 
+  const filteredBranches = (branches || []).filter((b) => {
+    if (!departmentId) return true;
+    const bDeptId =
+      b.hostingDepartmentId?._id ||
+      b.hostingDepartmentId ||
+      b.departmentId?._id ||
+      b.departmentId;
+    return String(bDeptId) === String(departmentId);
+  });
+
+  const selectedBranch = (branches || []).find(
+    (b) => String(b._id || b.id) === String(branchId)
+  );
+
+  const maxSemesters = useMemo(() => {
+    if (selectedBranch?.courseId) {
+      return (
+        selectedBranch.courseId.semesters ||
+        (selectedBranch.courseId.durationYears
+          ? selectedBranch.courseId.durationYears * 2
+          : 8)
+      );
+    }
+    if (filteredBranches.length > 0 && departmentId) {
+      const maxFromBranches = Math.max(
+        ...filteredBranches.map(
+          (b) =>
+            b.courseId?.semesters ||
+            (b.courseId?.durationYears ? b.courseId.durationYears * 2 : 8)
+        )
+      );
+      return Math.max(maxFromBranches, 8);
+    }
+    return 8;
+  }, [selectedBranch, filteredBranches, departmentId]);
+
+  const handleDepartmentChange = (newDeptId) => {
+    setDepartmentId(newDeptId);
+    setBranchId('');
+    setSemester('');
+  };
+
+  const handleBranchChange = (newBranchId) => {
+    setBranchId(newBranchId);
+    const nextBranch = (branches || []).find(
+      (b) => String(b._id || b.id) === String(newBranchId)
+    );
+    const nextMax = nextBranch?.courseId
+      ? nextBranch.courseId.semesters ||
+        (nextBranch.courseId.durationYears
+          ? nextBranch.courseId.durationYears * 2
+          : 8)
+      : 8;
+    if (semester && parseInt(semester, 10) > nextMax) {
+      setSemester('');
+    }
+  };
+
+  // Calculate scoped defaulters based on active dropdown selection
+  const scopedDefaulters = useMemo(() => {
+    return students.filter((s) => {
+      const isDefaulter = s.feeStatus === 'PENDING' || s.feeStatus === 'OVERDUE';
+      if (!isDefaulter) return false;
+
+      if (branchId) {
+        const sBranchId = s.branchId?._id || s.branchId?.id || s.branchId;
+        if (String(sBranchId) !== String(branchId)) return false;
+      } else if (departmentId) {
+        const sDeptId = s.departmentId?._id || s.departmentId?.id || s.departmentId;
+        const sBranchDept =
+          s.branchId?.hostingDepartmentId?._id ||
+          s.branchId?.hostingDepartmentId ||
+          s.branchId?.departmentId?._id ||
+          s.branchId?.departmentId;
+        if (String(sDeptId) !== String(departmentId) && String(sBranchDept) !== String(departmentId)) {
+          return false;
+        }
+      }
+
+      if (semester) {
+        if (Number(s.semester) !== Number(semester)) return false;
+      }
+
+      return true;
+    });
+  }, [students, departmentId, branchId, semester]);
+
+  const handleOpenReminderDialog = (scoped = false) => {
+    setReminderScope(scoped && (departmentId || branchId || semester) ? 'COHORT' : 'ALL');
+    setCustomReminderTitle('⚠️ Urgent: Semester Fee Due Reminder');
+    setCustomReminderMsg('');
+    setReminderDialogOpen(true);
+  };
+
+  const handleSendReminders = () => {
+    const isScoped = reminderScope === 'COHORT';
+    const payload = {
+      title: customReminderTitle.trim() || undefined,
+      customMessage: customReminderMsg.trim() || undefined,
+      departmentId: isScoped && departmentId ? departmentId : undefined,
+      branchId: isScoped && branchId ? branchId : undefined,
+      semester: isScoped && semester ? parseInt(semester, 10) : undefined,
+    };
+
+    sendFeeReminders.mutate(payload, {
+      onSuccess: (res) => {
+        setToast({
+          open: true,
+          message: res.message || `Successfully sent fee due reminders to ${res.data?.remindedCount || 0} student(s)!`,
+          severity: 'success',
+        });
+        setReminderDialogOpen(false);
+      },
+      onError: (err) => {
+        setToast({
+          open: true,
+          message: err.response?.data?.message || 'Failed to dispatch fee due reminders.',
+          severity: 'error',
+        });
+      },
+    });
+  };
+
+  const handleExportDefaultersCSV = (scoped = false) => {
+    const listToExport = scoped
+      ? scopedDefaulters
+      : students.filter((s) => s.feeStatus === 'PENDING' || s.feeStatus === 'OVERDUE');
+
+    if (listToExport.length === 0) {
+      setToast({ open: true, message: 'No student defaulters found to export.', severity: 'info' });
+      return;
+    }
+
+    const headers = [
+      'Student Name',
+      'Roll Number',
+      'Email',
+      'Department',
+      'Branch',
+      'Semester',
+      'Financial Status',
+      'Tuition Due (INR)',
+      'Lab Due (INR)',
+      'Library Due (INR)',
+      'Hostel Due (INR)',
+      'Extracurricular Due (INR)',
+      'Misc Due (INR)',
+      'Misc Reason',
+      'Total Due (INR)',
+    ];
+
+    const rows = listToExport.map((s) => {
+      const dues = s.feeDues || {};
+      const tuition = Number(dues.tuition || 0);
+      const lab = Number(dues.lab || 0);
+      const library = Number(dues.library || 0);
+      const hostel = Number(dues.hostel || 0);
+      const extracurricular = Number(dues.extracurricular || 0);
+      const misc = Number(dues.misc || 0);
+      const total = tuition + lab + library + hostel + extracurricular + misc;
+
+      const deptName =
+        s.departmentId?.name ||
+        (departments || []).find((d) => String(d._id || d.id) === String(s.departmentId))?.name ||
+        'N/A';
+      const branchName =
+        s.branchId?.name ||
+        (branches || []).find((b) => String(b._id || b.id) === String(s.branchId))?.name ||
+        'N/A';
+
+      return [
+        `"${(s.name || '').replace(/"/g, '""')}"`,
+        `"${(s.rollNumber || '').replace(/"/g, '""')}"`,
+        `"${(s.email || '').replace(/"/g, '""')}"`,
+        `"${deptName.replace(/"/g, '""')}"`,
+        `"${branchName.replace(/"/g, '""')}"`,
+        s.semester || 1,
+        s.feeStatus || 'PENDING',
+        tuition,
+        lab,
+        library,
+        hostel,
+        extracurricular,
+        misc,
+        `"${(dues.miscReason || '').replace(/"/g, '""')}"`,
+        total,
+      ].join(',');
+    });
+
+    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    const dateStr = new Date().toISOString().split('T')[0];
+    const fileSuffix = scoped && (departmentId || branchId || semester) ? '_cohort' : '_all';
+    link.setAttribute('download', `Fee_Defaulters_Report${fileSuffix}_${dateStr}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    setToast({
+      open: true,
+      message: `Successfully exported ${listToExport.length} defaulter record(s) to CSV.`,
+      severity: 'success',
+    });
+  };
+
   return (
     <Box sx={{ width: '100%', p: { xs: 2, md: 4 } }}>
       
@@ -69,8 +290,44 @@ export const FeeManagementPage = () => {
           </Typography>
           <Typography variant="h4" fontWeight="bold" sx={{ mt: 1 }}>Bulk Fee Generation Desk</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            Define custom dues and generate semester fees in bulk across different departments and cohorts.
+            Define custom dues, generate semester fees in bulk, broadcast fee alerts, or export defaulters reports.
           </Typography>
+        </Box>
+        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<DownloadIcon />}
+            onClick={() => handleExportDefaultersCSV(false)}
+            disabled={totalUnpaidStudents === 0}
+            sx={{
+              fontWeight: 700,
+              borderRadius: 2,
+              px: 2.5,
+              py: 1.2,
+              textTransform: 'none',
+              bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : '#ffffff',
+            }}
+          >
+            Export Defaulters (CSV)
+          </Button>
+          <Button
+            variant="contained"
+            color="warning"
+            startIcon={<CampaignIcon />}
+            onClick={() => handleOpenReminderDialog(false)}
+            disabled={totalUnpaidStudents === 0}
+            sx={{
+              fontWeight: 700,
+              borderRadius: 2,
+              px: 2.5,
+              py: 1.2,
+              textTransform: 'none',
+              boxShadow: '0 4px 14px rgba(237, 108, 2, 0.3)',
+            }}
+          >
+            Send Fee Due Reminders ({totalUnpaidStudents})
+          </Button>
         </Box>
       </Box>
 
@@ -108,7 +365,20 @@ export const FeeManagementPage = () => {
                 <Typography variant="h4" fontWeight="700" sx={{ color: 'warning.main' }}>{defaulterStudents}</Typography>
                 <WarningAmberIcon color="warning" sx={{ opacity: 0.7 }} fontSize="large" />
               </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Pending fee clearance</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1 }}>
+                <Typography variant="body2" color="text.secondary">Pending fee clearance</Typography>
+                {defaulterStudents > 0 && (
+                  <Button
+                    size="small"
+                    color="warning"
+                    variant="text"
+                    onClick={() => handleOpenReminderDialog(false)}
+                    sx={{ textTransform: 'none', fontWeight: 700, p: 0, minWidth: 'auto', fontSize: '0.72rem' }}
+                  >
+                    Notify ({defaulterStudents})
+                  </Button>
+                )}
+              </Box>
             </CardContent>
           </Card>
         </Grid>
@@ -120,7 +390,20 @@ export const FeeManagementPage = () => {
                 <Typography variant="h4" fontWeight="700" sx={{ color: 'error.main' }}>{overdueStudents}</Typography>
                 <WarningAmberIcon color="error" sx={{ opacity: 0.7 }} fontSize="large" />
               </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Blocked from certificates/exams</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1 }}>
+                <Typography variant="body2" color="text.secondary">Blocked from certificates/exams</Typography>
+                {overdueStudents > 0 && (
+                  <Button
+                    size="small"
+                    color="error"
+                    variant="text"
+                    onClick={() => handleOpenReminderDialog(false)}
+                    sx={{ textTransform: 'none', fontWeight: 700, p: 0, minWidth: 'auto', fontSize: '0.72rem' }}
+                  >
+                    Notify ({overdueStudents})
+                  </Button>
+                )}
+              </Box>
             </CardContent>
           </Card>
         </Grid>
@@ -143,7 +426,7 @@ export const FeeManagementPage = () => {
                 <Grid item xs={12}>
                   <FormControl fullWidth>
                     <InputLabel>Department (Optional)</InputLabel>
-                    <Select value={departmentId} label="Department (Optional)" onChange={(e) => { setDepartmentId(e.target.value); setBranchId(''); }}>
+                    <Select value={departmentId} label="Department (Optional)" onChange={(e) => handleDepartmentChange(e.target.value)}>
                       <MenuItem value=""><em>All Departments</em></MenuItem>
                       {departments?.map((dept) => <MenuItem key={dept._id || dept.id} value={dept._id || dept.id}>{dept.name}</MenuItem>)}
                     </Select>
@@ -153,9 +436,9 @@ export const FeeManagementPage = () => {
                 <Grid item xs={12}>
                   <FormControl fullWidth>
                     <InputLabel>Branch (Optional)</InputLabel>
-                    <Select value={branchId} label="Branch (Optional)" onChange={(e) => setBranchId(e.target.value)} disabled={!branches}>
-                      <MenuItem value=""><em>All Branches</em></MenuItem>
-                      {branches?.filter(b => !departmentId || b.hostingDepartmentId === departmentId || b.departmentId === departmentId).map((branch) => <MenuItem key={branch._id || branch.id} value={branch._id || branch.id}>{branch.name} ({branch.code})</MenuItem>)}
+                    <Select value={branchId} label="Branch (Optional)" onChange={(e) => handleBranchChange(e.target.value)} disabled={!branches}>
+                      <MenuItem value=""><em>{departmentId ? 'All Branches in Department' : 'All Branches'}</em></MenuItem>
+                      {filteredBranches.map((branch) => <MenuItem key={branch._id || branch.id} value={branch._id || branch.id}>{branch.name} ({branch.code})</MenuItem>)}
                     </Select>
                   </FormControl>
                 </Grid>
@@ -165,7 +448,7 @@ export const FeeManagementPage = () => {
                     <InputLabel>Semester (Optional)</InputLabel>
                     <Select value={semester} label="Semester (Optional)" onChange={(e) => setSemester(e.target.value)}>
                       <MenuItem value=""><em>All Semesters</em></MenuItem>
-                      {[...Array(8)].map((_, i) => <MenuItem key={i + 1} value={i + 1}>Semester {i + 1}</MenuItem>)}
+                      {[...Array(Number.isInteger(maxSemesters) && maxSemesters > 0 ? maxSemesters : 8)].map((_, i) => <MenuItem key={i + 1} value={i + 1}>Semester {i + 1}</MenuItem>)}
                     </Select>
                   </FormControl>
                 </Grid>
@@ -256,6 +539,217 @@ export const FeeManagementPage = () => {
           </Card>
         </Grid>
       </Grid>
+
+      {/* Broadcast Fee Due Reminder Dialog */}
+      <Dialog
+        open={reminderDialogOpen}
+        onClose={() => !sendFeeReminders.isPending && setReminderDialogOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{
+          sx: {
+            borderRadius: 3,
+            p: 1,
+            boxShadow: theme.shadows[8],
+          },
+        }}
+      >
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Box
+              sx={{
+                width: 40,
+                height: 40,
+                borderRadius: 2,
+                bgcolor: 'warning.light',
+                color: 'warning.dark',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <CampaignIcon />
+            </Box>
+            <Box>
+              <Typography variant="h6" fontWeight="700">
+                Broadcast Fee Due Reminder
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Dispatch official notifications to students with unpaid balances
+              </Typography>
+            </Box>
+          </Box>
+          <IconButton
+            size="small"
+            onClick={() => setReminderDialogOpen(false)}
+            disabled={sendFeeReminders.isPending}
+          >
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, py: 2.5 }}>
+          {/* Target Scope Selection */}
+          {(departmentId || branchId || semester) ? (
+            <Box>
+              <Typography variant="subtitle2" fontWeight="600" gutterBottom>
+                Select Target Cohort:
+              </Typography>
+              <RadioGroup
+                value={reminderScope}
+                onChange={(e) => setReminderScope(e.target.value)}
+                sx={{ gap: 1 }}
+              >
+                <Box
+                  sx={{
+                    p: 1.5,
+                    borderRadius: 2,
+                    border: '1px solid',
+                    borderColor: reminderScope === 'ALL' ? 'warning.main' : 'divider',
+                    bgcolor: reminderScope === 'ALL' ? `${theme.palette.warning.main}0D` : 'transparent',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <FormControlLabel
+                    value="ALL"
+                    control={<Radio color="warning" size="small" />}
+                    label={
+                      <Box>
+                        <Typography variant="body2" fontWeight="600">
+                          All Campus Defaulters
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          All students across all departments with pending or overdue fee status
+                        </Typography>
+                      </Box>
+                    }
+                  />
+                  <Chip
+                    label={`${totalUnpaidStudents} Students`}
+                    color="warning"
+                    size="small"
+                    variant={reminderScope === 'ALL' ? 'filled' : 'outlined'}
+                    sx={{ fontWeight: 700 }}
+                  />
+                </Box>
+
+                <Box
+                  sx={{
+                    p: 1.5,
+                    borderRadius: 2,
+                    border: '1px solid',
+                    borderColor: reminderScope === 'COHORT' ? 'primary.main' : 'divider',
+                    bgcolor: reminderScope === 'COHORT' ? `${theme.palette.primary.main}0D` : 'transparent',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <FormControlLabel
+                    value="COHORT"
+                    control={<Radio color="primary" size="small" />}
+                    label={
+                      <Box>
+                        <Typography variant="body2" fontWeight="600">
+                          Selected Filter Cohort
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {departmentId ? 'Filtered department/branch' : 'Filtered criteria'}
+                          {semester ? ` • Semester ${semester}` : ''}
+                        </Typography>
+                      </Box>
+                    }
+                  />
+                  <Chip
+                    label={`${scopedDefaulters.length} Students`}
+                    color="primary"
+                    size="small"
+                    variant={reminderScope === 'COHORT' ? 'filled' : 'outlined'}
+                    sx={{ fontWeight: 700 }}
+                  />
+                </Box>
+              </RadioGroup>
+            </Box>
+          ) : (
+            <Alert severity="warning" sx={{ borderRadius: 2 }}>
+              <Typography variant="body2" fontWeight="600">
+                Targeting: All Campus Defaulters ({totalUnpaidStudents} student accounts)
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                To scope by department, branch, or semester, select them in the form behind this dialog.
+              </Typography>
+            </Alert>
+          )}
+
+          {/* Form Fields */}
+          <TextField
+            fullWidth
+            label="Notification Title / Subject"
+            value={customReminderTitle}
+            onChange={(e) => setCustomReminderTitle(e.target.value)}
+            inputProps={{ maxLength: 120 }}
+            helperText={`${customReminderTitle.length}/120 characters`}
+          />
+
+          <TextField
+            fullWidth
+            multiline
+            rows={3}
+            label="Custom Message Note (Optional)"
+            placeholder="e.g. Please clear all outstanding dues immediately to avoid exam hall ticket withholding."
+            value={customReminderMsg}
+            onChange={(e) => setCustomReminderMsg(e.target.value)}
+            inputProps={{ maxLength: 500 }}
+            helperText="If blank, an automated professional reminder with the student's exact balance will be delivered."
+          />
+
+          {/* Live Preview Box */}
+          <Box sx={{ p: 2, borderRadius: 2, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)', border: '1px dashed', borderColor: 'divider' }}>
+            <Typography variant="caption" color="text.secondary" fontWeight="700" sx={{ textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 0.8, mb: 1.5 }}>
+              <NotificationsActiveIcon fontSize="inherit" color="warning" /> Student In-App Notification Preview
+            </Typography>
+            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: theme.palette.background.paper, border: '1px solid', borderColor: 'divider' }}>
+              <Typography variant="subtitle2" fontWeight="700" color="text.primary">
+                {customReminderTitle || '⚠️ Urgent: Semester Fee Due Reminder'}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {customReminderMsg || 'Dear [Student Name], you have an outstanding fee balance of ₹[Due Amount]. Please clear your dues on the student fees portal to ensure exam hall ticket clearance.'}
+              </Typography>
+              <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Chip size="small" label="Category: FEE_PAYMENT" variant="outlined" sx={{ fontSize: '0.68rem', height: 20 }} />
+                <Typography variant="caption" color="primary" fontWeight="600">Action: View /student/fees →</Typography>
+              </Box>
+            </Box>
+          </Box>
+        </DialogContent>
+
+        <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+          <Button
+            onClick={() => setReminderDialogOpen(false)}
+            disabled={sendFeeReminders.isPending}
+            sx={{ textTransform: 'none', fontWeight: 600 }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="warning"
+            startIcon={sendFeeReminders.isPending ? <CircularProgress size={18} color="inherit" /> : <SendIcon />}
+            onClick={handleSendReminders}
+            disabled={
+              sendFeeReminders.isPending ||
+              (reminderScope === 'COHORT' ? scopedDefaulters.length === 0 : totalUnpaidStudents === 0)
+            }
+            sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2, px: 2.5 }}
+          >
+            {sendFeeReminders.isPending
+              ? 'Broadcasting Reminders...'
+              : `Broadcast to ${reminderScope === 'COHORT' ? scopedDefaulters.length : totalUnpaidStudents} Student(s)`}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar open={toast.open} autoHideDuration={6000} onClose={() => setToast({ ...toast, open: false })} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity={toast.severity} sx={{ width: '100%' }}>{toast.message}</Alert>

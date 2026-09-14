@@ -71,13 +71,15 @@ export const StudentProfilePage = () => {
   }, [attendanceData]);
 
   const feeStatus = currentUser?.feeStatus || 'CLEARED';
-  const feeDues = currentUser?.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0 };
+  const feeDues = currentUser?.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0, extracurricular: 0, misc: 0, miscReason: '' };
   const totalDues =
     Number(feeDues.tuition || 0) +
     Number(feeDues.hostel || 0) +
     Number(feeDues.library || 0) +
-    Number(feeDues.lab || 0);
-  const isFeeCleared = feeStatus === 'CLEARED' || totalDues === 0;
+    Number(feeDues.lab || 0) +
+    Number(feeDues.extracurricular || 0) +
+    Number(feeDues.misc || 0);
+  const isFeeCleared = feeStatus === 'CLEARED' && totalDues === 0;
 
   const [activeTab, setActiveTab] = useState(0);
   const [copiedField, setCopiedField] = useState('');

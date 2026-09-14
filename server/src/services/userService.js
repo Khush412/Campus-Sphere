@@ -269,14 +269,20 @@ const updateUserDetails = async (userId, updateData, adminUserId, meta, actorRol
       } catch (err) {
         // Non-blocking
       }
+    } else {
+      user.noDuesIssuedAt = null;
     }
   }
   if (updateData.feeDues !== undefined) {
+    const existingDues = user.feeDues || {};
     user.feeDues = {
-      tuition: Number(updateData.feeDues.tuition || 0),
-      hostel: Number(updateData.feeDues.hostel || 0),
-      library: Number(updateData.feeDues.library || 0),
-      lab: Number(updateData.feeDues.lab || 0),
+      tuition: Number(updateData.feeDues.tuition !== undefined ? updateData.feeDues.tuition : (existingDues.tuition || 0)),
+      hostel: Number(updateData.feeDues.hostel !== undefined ? updateData.feeDues.hostel : (existingDues.hostel || 0)),
+      library: Number(updateData.feeDues.library !== undefined ? updateData.feeDues.library : (existingDues.library || 0)),
+      lab: Number(updateData.feeDues.lab !== undefined ? updateData.feeDues.lab : (existingDues.lab || 0)),
+      extracurricular: Number(updateData.feeDues.extracurricular !== undefined ? updateData.feeDues.extracurricular : (existingDues.extracurricular || 0)),
+      misc: Number(updateData.feeDues.misc !== undefined ? updateData.feeDues.misc : (existingDues.misc || 0)),
+      miscReason: updateData.feeDues.miscReason !== undefined ? updateData.feeDues.miscReason : (existingDues.miscReason || ''),
     };
   }
   if (updateData.shift !== undefined) {
@@ -812,7 +818,7 @@ const getDepartmentFeesList = async (departmentId, statuses) => {
     course: u.courseId ? u.courseId.name : null,
     branch: u.branchId ? u.branchId.name : null,
     feeStatus: u.feeStatus,
-    feeDues: u.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0 },
+    feeDues: u.feeDues || { tuition: 0, hostel: 0, library: 0, lab: 0, extracurricular: 0, misc: 0, miscReason: '' },
     noDuesIssuedAt: u.noDuesIssuedAt || null,
   }));
 };

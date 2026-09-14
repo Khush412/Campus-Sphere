@@ -146,6 +146,14 @@ const resolveNotificationTargetRoute = (notification, userRole) => {
       return userRole === 'STUDENT' ? '/student/documents' : userRole === 'HOD' ? '/hod/documents' : '/admin/certificates';
     case 'PLACEMENT':
       return userRole === 'STUDENT' ? '/student/placements' : userRole === 'HOD' ? '/hod/placements' : '/admin/placements';
+    case 'ASSIGNMENT':
+      return userRole === 'STUDENT' ? '/student/assignments' : '/assignments';
+    case 'MARKS':
+      return userRole === 'STUDENT' ? '/student/examinations' : userRole === 'FACULTY' ? '/marks' : '/hod/examinations';
+    case 'EXAMINATION':
+      return userRole === 'STUDENT' ? '/student/examinations' : (userRole === 'SUPER_ADMIN' || userRole === 'COLLEGE_ADMIN') ? '/admin/examinations' : '/hod/examinations';
+    case 'ACADEMIC':
+      return userRole === 'STUDENT' ? '/student/academics' : '/admin/academic-calendar';
     default:
       return '/';
   }

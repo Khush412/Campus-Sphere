@@ -290,6 +290,16 @@ export const AppRoutes = () => {
             </RoleRoute>
           }
         />
+        <Route
+          path="admin/examinations"
+          element={
+            <RoleRoute allowedRoles={['SUPER_ADMIN', 'COLLEGE_ADMIN']}>
+              <AdminSetupGuard>
+                <HodExaminationsHub />
+              </AdminSetupGuard>
+            </RoleRoute>
+          }
+        />
 
         {/* HOD Workspace Routes */}
         <Route path="hod/overview" element={<RoleRoute allowedRoles={['HOD']}><HodDashboard /></RoleRoute>} />
@@ -453,7 +463,7 @@ export const AppRoutes = () => {
         <Route path="student/hall-ticket" element={<RoleRoute allowedRoles={['STUDENT']}><StudentHallTicketPage /></RoleRoute>} />
         <Route path="student/leave" element={<RoleRoute allowedRoles={['STUDENT']}><StudentLeavePage /></RoleRoute>} />
         <Route path="student/fees" element={<RoleRoute allowedRoles={['STUDENT']}><StudentFeesPage /></RoleRoute>} />
-        <Route path="student/fees/receipt/:receiptId" element={<RoleRoute allowedRoles={['STUDENT']}><StudentFeeReceiptPage /></RoleRoute>} />
+        <Route path="student/fees/receipt/:receiptId" element={<RoleRoute allowedRoles={['STUDENT', 'SUPER_ADMIN', 'COLLEGE_ADMIN', 'HOD']}><StudentFeeReceiptPage /></RoleRoute>} />
         <Route path="student/notices" element={<RoleRoute allowedRoles={['STUDENT']}><StudentNoticeHub /></RoleRoute>} />
         <Route path="student/placements" element={<RoleRoute allowedRoles={['STUDENT']}><StudentPlacementsPage /></RoleRoute>} />
         <Route path="student/library" element={<RoleRoute allowedRoles={['STUDENT']}><StudentLibraryPage /></RoleRoute>} />

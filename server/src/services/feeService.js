@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const Branch = require('../models/Branch');
 const AppError = require('../utils/AppError');
 const ERROR_CODES = require('../constants/errorCodes');
 const ROLES = require('../constants/roles');
@@ -221,9 +222,22 @@ const generateBulkFees = async (criteria, actor) => {
   const { departmentId, branchId, semester, customFees } = criteria;
   const filter = { role: ROLES.STUDENT, status: 'ACTIVE' };
 
-  if (departmentId) filter.departmentId = departmentId;
-  if (branchId) filter.branchId = branchId;
-  if (semester) filter.semester = semester;
+  if (branchId) {
+    filter.branchId = branchId;
+  } else if (departmentId) {
+    const hostedBranches = await Branch.find({
+      $or: [{ hostingDepartmentId: departmentId }, { departmentId: departmentId }],
+    }).select('_id');
+    const hostedBranchIds = hostedBranches.map((b) => b._id);
+    filter.$or = [
+      { departmentId },
+      { branchId: { $in: hostedBranchIds } },
+    ];
+  }
+
+  if (semester) {
+    filter.semester = semester;
+  }
 
   const users = await User.find(filter);
   if (users.length === 0) {
@@ -251,6 +265,7 @@ const generateBulkFees = async (criteria, actor) => {
         update: {
           $set: {
             feeStatus: totalFeeAssigned === 0 ? 'CLEARED' : 'PENDING',
+            noDuesIssuedAt: totalFeeAssigned === 0 ? new Date() : null,
             feeDues: {
               tuition: baseTuition,
               lab: baseLab,
@@ -269,7 +284,6 @@ const generateBulkFees = async (criteria, actor) => {
   await User.bulkWrite(bulkOps);
 
   try {
-    const { createNotification } = require('./notificationService');
     // We notify the first 50 to avoid spamming the DB in one go for thousands, 
     // or we can insert notifications in bulk. Let's do bulk notifications.
     const notifications = users.map(user => ({
@@ -295,9 +309,158 @@ const generateBulkFees = async (criteria, actor) => {
   };
 };
 
+const sendFeeDueReminders = async (criteria, actor) => {
+  const { studentId, departmentId, branchId, semester, title, customMessage } = criteria;
+  const Notification = require('../models/Notification');
+
+  // Case 1: Targeted individual student
+  if (studentId) {
+    const student = await User.findOne({ _id: studentId, role: ROLES.STUDENT })
+      .populate('courseId', 'name code')
+      .populate({
+        path: 'branchId',
+        select: 'name code hostingDepartmentId departmentId',
+      });
+
+    if (!student) {
+      throw new AppError('Student account not found.', 404, ERROR_CODES.NOT_FOUND);
+    }
+
+    if (actor.role === ROLES.HOD) {
+      const { assertHODDeptBound } = require('../utils/privilegeGuard');
+      const studentDeptId =
+        student.departmentId ||
+        student.branchId?.hostingDepartmentId ||
+        student.branchId?.departmentId;
+      assertHODDeptBound(actor, studentDeptId);
+    }
+
+    const feeDues = student.feeDues || {};
+    const totalDues =
+      Number(feeDues.tuition || 0) +
+      Number(feeDues.hostel || 0) +
+      Number(feeDues.library || 0) +
+      Number(feeDues.lab || 0) +
+      Number(feeDues.extracurricular || 0) +
+      Number(feeDues.misc || 0);
+
+    const reminderTitle = title?.trim() || '⚠️ Urgent: Semester Fee Due Reminder';
+    const reminderMsg =
+      customMessage?.trim() ||
+      `Dear ${student.name}, you have an outstanding fee balance of ₹${totalDues.toLocaleString('en-IN')}. Please clear your dues promptly on the student portal to prevent hall ticket withholding or examination delays.`;
+
+    await Notification.create({
+      recipientId: student._id,
+      title: reminderTitle,
+      message: reminderMsg,
+      category: 'FEE_PAYMENT',
+      link: '/student/fees',
+      senderId: actor.id,
+      metadata: { totalDues, feeStatus: student.feeStatus },
+    });
+
+    return {
+      remindedCount: 1,
+      message: `Fee due reminder sent to ${student.name}.`,
+    };
+  }
+
+  // Case 2: Broadcast / Scoped cohort
+  const filter = {
+    role: ROLES.STUDENT,
+    status: 'ACTIVE',
+    $or: [
+      { feeStatus: { $in: ['PENDING', 'OVERDUE'] } },
+      { 'feeDues.tuition': { $gt: 0 } },
+      { 'feeDues.hostel': { $gt: 0 } },
+      { 'feeDues.library': { $gt: 0 } },
+      { 'feeDues.lab': { $gt: 0 } },
+      { 'feeDues.extracurricular': { $gt: 0 } },
+      { 'feeDues.misc': { $gt: 0 } },
+    ],
+  };
+
+  if (actor.role === ROLES.HOD) {
+    const hodDeptId = actor.departmentId;
+    const hostedBranches = await Branch.find({
+      $or: [{ hostingDepartmentId: hodDeptId }, { departmentId: hodDeptId }],
+    }).select('_id');
+    const hostedBranchIds = hostedBranches.map((b) => b._id);
+    filter.$and = [
+      {
+        $or: [
+          { departmentId: hodDeptId },
+          { branchId: { $in: hostedBranchIds } },
+        ],
+      },
+    ];
+  } else if (branchId) {
+    filter.branchId = branchId;
+  } else if (departmentId) {
+    const hostedBranches = await Branch.find({
+      $or: [{ hostingDepartmentId: departmentId }, { departmentId }],
+    }).select('_id');
+    const hostedBranchIds = hostedBranches.map((b) => b._id);
+    filter.$and = [
+      {
+        $or: [
+          { departmentId },
+          { branchId: { $in: hostedBranchIds } },
+        ],
+      },
+    ];
+  }
+
+  if (semester) {
+    filter.semester = semester;
+  }
+
+  const defaulters = await User.find(filter).select('_id name email feeDues feeStatus');
+  if (defaulters.length === 0) {
+    return {
+      remindedCount: 0,
+      message: 'No students with pending or overdue fees found matching criteria.',
+    };
+  }
+
+  const notifications = defaulters.map((user) => {
+    const feeDues = user.feeDues || {};
+    const totalDues =
+      Number(feeDues.tuition || 0) +
+      Number(feeDues.hostel || 0) +
+      Number(feeDues.library || 0) +
+      Number(feeDues.lab || 0) +
+      Number(feeDues.extracurricular || 0) +
+      Number(feeDues.misc || 0);
+
+    const reminderTitle = title?.trim() || '⚠️ Urgent: Semester Fee Due Reminder';
+    const reminderMsg =
+      customMessage?.trim() ||
+      `Dear ${user.name}, you have an outstanding fee balance of ₹${totalDues.toLocaleString('en-IN')}. Please clear your dues on the student fees portal to ensure exam hall ticket clearance.`;
+
+    return {
+      recipientId: user._id,
+      title: reminderTitle,
+      message: reminderMsg,
+      category: 'FEE_PAYMENT',
+      link: '/student/fees',
+      senderId: actor.id,
+      metadata: { totalDues, feeStatus: user.feeStatus },
+    };
+  });
+
+  await Notification.insertMany(notifications, { ordered: false });
+
+  return {
+    remindedCount: defaulters.length,
+    message: `Successfully sent fee due reminders to ${defaulters.length} student(s).`,
+  };
+};
+
 module.exports = {
   getStudentReceipts,
   getReceiptById,
   payStudentFee,
   generateBulkFees,
+  sendFeeDueReminders,
 };
