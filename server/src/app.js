@@ -63,6 +63,7 @@ app.use(mongoSanitize());
 app.use('/api', apiLimiter);
 
 // Serve static upload files
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Swagger API Documentation Config

@@ -7,10 +7,6 @@ const ROLES = require('../constants/roles');
 
 const router = express.Router();
 
-const superAdminGuard = [
-  authMiddleware,
-  roleMiddleware(ROLES.SUPER_ADMIN),
-];
 
 const adminGuard = [
   authMiddleware,
@@ -25,10 +21,10 @@ router.get('/active', authGuard, asyncHandler(academicSessionController.getActiv
 // Session listing (Admins)
 router.get('/', adminGuard, asyncHandler(academicSessionController.getSessions));
 
-// SUPER_ADMIN configuration changes
-router.post('/', superAdminGuard, asyncHandler(academicSessionController.createSession));
-router.put('/:id', superAdminGuard, asyncHandler(academicSessionController.updateSession));
-router.put('/:id/activate', superAdminGuard, asyncHandler(academicSessionController.activateSession));
-router.delete('/:id', superAdminGuard, asyncHandler(academicSessionController.deleteSession));
+// Admin configuration changes
+router.post('/', adminGuard, asyncHandler(academicSessionController.createSession));
+router.put('/:id', adminGuard, asyncHandler(academicSessionController.updateSession));
+router.put('/:id/activate', adminGuard, asyncHandler(academicSessionController.activateSession));
+router.delete('/:id', adminGuard, asyncHandler(academicSessionController.deleteSession));
 
 module.exports = router;

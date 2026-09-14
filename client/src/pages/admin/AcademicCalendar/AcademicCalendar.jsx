@@ -30,20 +30,19 @@ import {
 } from '@mui/material';
 import {
   AddOutlined,
-  PlayArrowOutlined,
   DateRangeOutlined,
   CheckCircleOutlined,
   DeleteOutline,
   EditOutlined,
   LockOutlined,
   RefreshOutlined,
+  AutorenewOutlined,
 } from '@mui/icons-material';
 
 import {
   useActiveSessionQuery,
   useAcademicSessionsQuery,
   useCreateAcademicSessionMutation,
-  useActivateAcademicSessionMutation,
   useDeleteAcademicSessionMutation,
   useUpdateAcademicSessionMutation,
 } from '../../../queries/academicSessionQueries';
@@ -51,6 +50,7 @@ import Pagination from '../../../components/common/Pagination';
 import ConfirmDeleteModal from '../../../components/common/ConfirmDeleteModal';
 import EmptyState from '../../../components/common/EmptyState';
 import { useToast } from '../../../contexts/ToastContext';
+import SessionRolloverWizardDialog from './components/SessionRolloverWizardDialog';
 
 const sessionFormSchema = z.object({
   academicYear: z
@@ -81,7 +81,7 @@ export const AcademicCalendar = () => {
   // Modal / Drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState(null);
-  const [activateTargetId, setActivateTargetId] = useState(null);
+  const [rolloverTargetSession, setRolloverTargetSession] = useState(null);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
 
   // Queries
@@ -98,6 +98,10 @@ export const AcademicCalendar = () => {
     return allSessionsResponse.data || [];
   }, [allSessionsResponse]);
 
+  const upcomingSession = React.useMemo(() => {
+    return allSessions.find((s) => s.status === 'UPCOMING') || null;
+  }, [allSessions]);
+
   const kpiStats = React.useMemo(() => {
     const total = allSessions.length;
     const activeCount = allSessions.filter((s) => s.status === 'ACTIVE').length;
@@ -107,7 +111,6 @@ export const AcademicCalendar = () => {
 
   const createSession = useCreateAcademicSessionMutation();
   const updateSession = useUpdateAcademicSessionMutation();
-  const activateSession = useActivateAcademicSessionMutation();
   const deleteSession = useDeleteAcademicSessionMutation();
 
   const {
@@ -184,18 +187,6 @@ export const AcademicCalendar = () => {
       setPage(1);
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to save academic session.', { severity: 'error' });
-    }
-  };
-
-  const handleActivateConfirm = async () => {
-    if (activateTargetId) {
-      try {
-        await activateSession.mutateAsync(activateTargetId);
-        showToast('Academic session activated successfully.');
-        setActivateTargetId(null);
-      } catch (err) {
-        showToast(err.response?.data?.message || 'Failed to activate session.', { severity: 'error' });
-      }
     }
   };
 
@@ -379,6 +370,23 @@ export const AcademicCalendar = () => {
           >
             Refresh Sessions
           </Button>
+          {upcomingSession && (
+            <Button
+              variant="contained"
+              color="warning"
+              startIcon={<AutorenewOutlined />}
+              onClick={() => setRolloverTargetSession(upcomingSession)}
+              sx={{
+                fontWeight: 800,
+                px: 2.2,
+                height: '42px',
+                borderRadius: '10px',
+                textTransform: 'none',
+              }}
+            >
+              Initiate Term Rollover
+            </Button>
+          )}
           <Button
             variant="contained"
             startIcon={<AddOutlined />}
@@ -749,11 +757,12 @@ export const AcademicCalendar = () => {
                         {sess.status !== 'ACTIVE' && (
                           <Button
                             size="small"
-                            startIcon={<PlayArrowOutlined />}
-                            onClick={() => setActivateTargetId(sess._id)}
-                            sx={{ textTransform: 'none', fontWeight: 600 }}
+                            variant="outlined"
+                            startIcon={<AutorenewOutlined />}
+                            onClick={() => setRolloverTargetSession(sess)}
+                            sx={{ textTransform: 'none', fontWeight: 700, borderRadius: '7px', fontSize: '0.72rem' }}
                           >
-                            Set Active
+                            Rollover &amp; Activate
                           </Button>
                         )}
                         <Tooltip title="Edit Academic Session Timeline">
@@ -795,15 +804,15 @@ export const AcademicCalendar = () => {
         )}
       </Card>
 
-      {/* Activation Confirmation Modal */}
-      <ConfirmDeleteModal
-        open={!!activateTargetId}
-        onClose={() => setActivateTargetId(null)}
-        onConfirm={handleActivateConfirm}
-        title="Activate Academic Session"
-        description="Activating this academic session will automatically archive the currently active session. Are you sure you want to proceed?"
-        actionText="Activate"
-        typedConfirmation={false}
+      {/* Academic Session Rollover & Progression Wizard Modal */}
+      <SessionRolloverWizardDialog
+        open={Boolean(rolloverTargetSession)}
+        onClose={() => setRolloverTargetSession(null)}
+        targetSession={rolloverTargetSession}
+        activeSession={activeSession}
+        onCompleted={() => {
+          refetch();
+        }}
       />
 
       {/* Delete Session Confirmation Modal */}

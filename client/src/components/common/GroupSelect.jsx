@@ -59,7 +59,7 @@ export const GroupSelect = ({
       const saved = localStorage.getItem('campussphere_groups_v3');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length === 6 && parsed.some(g => g.name === 'G1')) {
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed.some(g => g.name === 'G1')) {
           return parsed;
         }
       }
@@ -86,7 +86,7 @@ export const GroupSelect = ({
   const saveGroupsToStorage = (updatedList) => {
     setGroups(updatedList);
     try {
-      localStorage.setItem('campussphere_groups_v2', JSON.stringify(updatedList));
+      localStorage.setItem('campussphere_groups_v3', JSON.stringify(updatedList));
     } catch (e) {
       // Ignored
     }

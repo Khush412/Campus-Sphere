@@ -1,4 +1,5 @@
 const feeService = require('../services/feeService');
+const { generateBulkFeesSchema, sendFeeRemindersSchema } = require('../validators/feeValidator');
 const { successResponse } = require('../utils/apiResponse');
 const asyncHandler = require('../middlewares/asyncHandler');
 
@@ -17,8 +18,22 @@ const payStudentFee = asyncHandler(async (req, res) => {
   return successResponse(res, 200, 'Fee payment processed successfully', receipt);
 });
 
+const generateBulkFees = asyncHandler(async (req, res) => {
+  const validatedBody = generateBulkFeesSchema.parse(req.body);
+  const result = await feeService.generateBulkFees(validatedBody, req.user);
+  return successResponse(res, 200, 'Bulk fees generated successfully', result);
+});
+
+const sendFeeReminders = asyncHandler(async (req, res) => {
+  const validatedBody = sendFeeRemindersSchema.parse(req.body);
+  const result = await feeService.sendFeeDueReminders(validatedBody, req.user);
+  return successResponse(res, 200, result.message || 'Fee reminders sent successfully', result);
+});
+
 module.exports = {
   getStudentReceipts,
   getReceiptById,
   payStudentFee,
+  generateBulkFees,
+  sendFeeReminders,
 };

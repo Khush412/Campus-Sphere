@@ -109,6 +109,9 @@ const userSchema = new mongoose.Schema(
       hostel: { type: Number, default: 0 },
       library: { type: Number, default: 0 },
       lab: { type: Number, default: 0 },
+      extracurricular: { type: Number, default: 0 },
+      misc: { type: Number, default: 0 },
+      miscReason: { type: String, default: '' },
     },
     noDuesIssuedAt: { type: Date },
     shift: {

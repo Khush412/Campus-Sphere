@@ -37,10 +37,12 @@ import {
   VerifiedOutlined,
   NotificationsOutlined,
   DoneAllOutlined,
+  FileDownloadOutlined,
 } from '@mui/icons-material';
 import { useUsersQuery, useUpdateUserMutation } from '../../../queries/userQueries';
 import { useDepartmentsQuery } from '../../../queries/collegeQueries';
 import { useCollegeProfileQuery } from '../../../queries/collegeProfileQueries';
+import { useSendFeeRemindersMutation } from '../../../queries/feeQueries';
 import { useToast } from '../../../contexts/ToastContext';
 import EmptyState from '../../../components/common/EmptyState';
 import Pagination from '../../../components/common/Pagination';
@@ -68,6 +70,7 @@ export const FeeClearanceHub = () => {
   // Bulk Selection State
   const [selectedStudentIds, setSelectedStudentIds] = useState([]);
   const [isBulkClearing, setIsBulkClearing] = useState(false);
+  const [isBulkReminding, setIsBulkReminding] = useState(false);
 
   // Selected Student for No-Dues Pass Preview Modal
   const [clearanceModalUser, setClearanceModalUser] = useState(null);
@@ -80,6 +83,7 @@ export const FeeClearanceHub = () => {
   const { data: depts } = useDepartmentsQuery();
   const { data: profile } = useCollegeProfileQuery();
   const updateUserMutation = useUpdateUserMutation();
+  const sendFeeRemindersMutation = useSendFeeRemindersMutation();
 
   const students = studentsData?.data || [];
 
@@ -98,10 +102,16 @@ export const FeeClearanceHub = () => {
       (s.rollNumber && s.rollNumber.toLowerCase().includes(search.toLowerCase()));
 
     const matchesDept =
-      deptFilter === '' || String(s.departmentId?._id || s.departmentId) === String(deptFilter);
+      deptFilter === '' ||
+      s.departmentId === deptFilter ||
+      s.departmentId?._id === deptFilter ||
+      s.branchId?.hostingDepartmentId === deptFilter ||
+      s.branchId?.departmentId === deptFilter;
 
-    const sStatus = s.feeStatus || 'CLEARED';
-    const matchesStatus = statusFilter === '' || sStatus === statusFilter;
+    const matchesStatus =
+      statusFilter === '' ||
+      (statusFilter === 'CLEARED' && (s.feeStatus === 'CLEARED' || !s.feeStatus)) ||
+      s.feeStatus === statusFilter;
 
     return matchesSearch && matchesDept && matchesStatus;
   });
@@ -110,18 +120,18 @@ export const FeeClearanceHub = () => {
   const paginatedStudents = filteredStudents.slice((page - 1) * rowsPerPage, page * rowsPerPage);
 
   // Bulk Selection Handlers
+  const handleToggleSelect = (id) => {
+    setSelectedStudentIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
   const handleSelectAll = (e) => {
     if (e.target.checked) {
       setSelectedStudentIds(filteredStudents.map((s) => s.id || s._id));
     } else {
       setSelectedStudentIds([]);
     }
-  };
-
-  const handleToggleSelect = (id) => {
-    setSelectedStudentIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
   };
 
   const handleBulkClearDues = async () => {
@@ -134,7 +144,7 @@ export const FeeClearanceHub = () => {
             id,
             data: {
               feeStatus: 'CLEARED',
-              feeDues: { tuition: 0, hostel: 0, library: 0, lab: 0 },
+              feeDues: { tuition: 0, hostel: 0, library: 0, lab: 0, extracurricular: 0, misc: 0, miscReason: '' },
             },
           })
         )
@@ -149,8 +159,106 @@ export const FeeClearanceHub = () => {
     }
   };
 
+  // Bulk Action 2: Send Fee Due Reminders to Selected
+  const handleBulkRemindSelected = async () => {
+    if (selectedStudentIds.length === 0) return;
+    setIsBulkReminding(true);
+    try {
+      await Promise.all(
+        selectedStudentIds.map((id) =>
+          sendFeeRemindersMutation.mutateAsync({ studentId: id })
+        )
+      );
+      showToast(`Fee due reminders dispatched to ${selectedStudentIds.length} selected student(s).`);
+      setSelectedStudentIds([]);
+    } catch (err) {
+      showToast('Failed to dispatch reminders to some students.', { severity: 'error' });
+    } finally {
+      setIsBulkReminding(false);
+    }
+  };
+
   const handleSendReminder = (s) => {
-    showToast(`Fee due reminder notification sent to ${s.name} (${s.email}).`, { severity: 'info' });
+    sendFeeRemindersMutation.mutate(
+      { studentId: s.id || s._id },
+      {
+        onSuccess: () => {
+          showToast(`Fee due reminder notification sent to ${s.name}.`);
+        },
+        onError: (err) => {
+          showToast(err.response?.data?.message || 'Failed to send fee reminder.', { severity: 'error' });
+        },
+      }
+    );
+  };
+
+  const handleExportCSV = (onlySelected = false) => {
+    const listToExport = onlySelected
+      ? filteredStudents.filter((s) => selectedStudentIds.includes(s.id || s._id))
+      : filteredStudents;
+
+    if (listToExport.length === 0) {
+      showToast('No student records found to export.', { severity: 'info' });
+      return;
+    }
+
+    const headers = [
+      'Student Name',
+      'Roll Number',
+      'Email',
+      'Branch',
+      'Semester',
+      'Clearance Status',
+      'Tuition Due (INR)',
+      'Lab Due (INR)',
+      'Library Due (INR)',
+      'Hostel Due (INR)',
+      'Extracurricular Due (INR)',
+      'Misc Due (INR)',
+      'Misc Reason',
+      'Total Outstanding Dues (INR)',
+    ];
+
+    const rows = listToExport.map((s) => {
+      const dues = s.feeDues || {};
+      const tuition = Number(dues.tuition || 0);
+      const lab = Number(dues.lab || 0);
+      const library = Number(dues.library || 0);
+      const hostel = Number(dues.hostel || 0);
+      const extracurricular = Number(dues.extracurricular || 0);
+      const misc = Number(dues.misc || 0);
+      const total = tuition + lab + library + hostel + extracurricular + misc;
+
+      return [
+        `"${(s.name || '').replace(/"/g, '""')}"`,
+        `"${(s.rollNumber || '').replace(/"/g, '""')}"`,
+        `"${(s.email || '').replace(/"/g, '""')}"`,
+        `"${(s.branch || 'General').replace(/"/g, '""')}"`,
+        s.semester || 1,
+        s.feeStatus || 'CLEARED',
+        tuition,
+        lab,
+        library,
+        hostel,
+        extracurricular,
+        misc,
+        `"${(dues.miscReason || '').replace(/"/g, '""')}"`,
+        total,
+      ].join(',');
+    });
+
+    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    const dateStr = new Date().toISOString().split('T')[0];
+    const prefix = onlySelected ? 'Selected_Fee_Records' : 'Fee_Clearance_Directory';
+    link.setAttribute('download', `${prefix}_${dateStr}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    showToast(`Successfully exported ${listToExport.length} student record(s) to CSV.`);
   };
 
   // Open Edit Dues Drawer
@@ -178,6 +286,9 @@ export const FeeClearanceHub = () => {
             hostel: Number(hostelDues || 0),
             library: Number(libraryDues || 0),
             lab: Number(labDues || 0),
+            extracurricular: Number(selectedStudent.feeDues?.extracurricular || 0),
+            misc: Number(selectedStudent.feeDues?.misc || 0),
+            miscReason: selectedStudent.feeDues?.miscReason || '',
           },
         },
       });
@@ -199,7 +310,7 @@ export const FeeClearanceHub = () => {
         id: s.id || s._id,
         data: {
           feeStatus: 'CLEARED',
-          feeDues: { tuition: 0, hostel: 0, library: 0, lab: 0 },
+          feeDues: { tuition: 0, hostel: 0, library: 0, lab: 0, extracurricular: 0, misc: 0, miscReason: '' },
         },
       });
       showToast(`Cleared all dues for ${s.name}. Issued No-Dues status.`);
@@ -449,7 +560,7 @@ export const FeeClearanceHub = () => {
       {/* ── 3. Filters & Dues Directory Table ─────────────────────────────── */}
       <Card sx={{ p: 3, borderRadius: '18px', border: `1px solid ${theme.palette.divider}`, boxShadow: 'none', bgcolor: theme.custom?.surface?.raised || theme.palette.background.paper }}>
         <Grid container spacing={2} sx={{ mb: 3 }} alignItems="center">
-          <Grid item xs={12} sm={4}>
+          <Grid item xs={12} sm={6} md={3.5}>
             <TextField
               fullWidth
               size="small"
@@ -465,7 +576,7 @@ export const FeeClearanceHub = () => {
             />
           </Grid>
 
-          <Grid item xs={12} sm={4}>
+          <Grid item xs={12} sm={6} md={2.5}>
             <TextField
               select
               fullWidth
@@ -486,7 +597,7 @@ export const FeeClearanceHub = () => {
             </TextField>
           </Grid>
 
-          <Grid item xs={12} sm={4}>
+          <Grid item xs={12} sm={6} md={3}>
             <TextField
               select
               fullWidth
@@ -507,6 +618,20 @@ export const FeeClearanceHub = () => {
                 </MenuItem>
               ))}
             </TextField>
+          </Grid>
+
+          <Grid item xs={12} sm={6} md={3}>
+            <Button
+              fullWidth
+              variant="outlined"
+              color="primary"
+              startIcon={<FileDownloadOutlined />}
+              onClick={() => handleExportCSV(false)}
+              disabled={filteredStudents.length === 0}
+              sx={{ height: 40, borderRadius: '8px', textTransform: 'none', fontWeight: 700 }}
+            >
+              Export CSV ({filteredStudents.length})
+            </Button>
           </Grid>
         </Grid>
 
@@ -550,9 +675,20 @@ export const FeeClearanceHub = () => {
                   <Button
                     size="small"
                     variant="contained"
+                    color="warning"
+                    startIcon={<NotificationsOutlined />}
+                    disabled={isBulkClearing || isBulkReminding}
+                    onClick={handleBulkRemindSelected}
+                    sx={{ textTransform: 'none', fontWeight: 700, borderRadius: '6px' }}
+                  >
+                    {isBulkReminding ? 'Sending Reminders...' : 'Send Due Reminders'}
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="contained"
                     color="success"
                     startIcon={<DoneAllOutlined />}
-                    disabled={isBulkClearing}
+                    disabled={isBulkClearing || isBulkReminding}
                     onClick={handleBulkClearDues}
                     sx={{ textTransform: 'none', fontWeight: 700, borderRadius: '6px' }}
                   >
@@ -561,6 +697,18 @@ export const FeeClearanceHub = () => {
                   <Button
                     size="small"
                     variant="outlined"
+                    color="primary"
+                    startIcon={<FileDownloadOutlined />}
+                    disabled={isBulkClearing || isBulkReminding}
+                    onClick={() => handleExportCSV(true)}
+                    sx={{ textTransform: 'none', fontWeight: 700, borderRadius: '6px' }}
+                  >
+                    Export Selected (CSV)
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={isBulkClearing || isBulkReminding}
                     onClick={() => setSelectedStudentIds([])}
                     sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '6px' }}
                   >

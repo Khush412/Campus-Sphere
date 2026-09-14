@@ -255,6 +255,32 @@ export const useUpdateDocumentStatusMutation = () => {
   });
 };
 
+export const useVaultDocumentsQuery = (params = {}) => useQuery({
+  queryKey: ['vault-documents', params],
+  queryFn: async () => (await api.get('/documents/vault', { params })).data.data || [],
+});
+
+export const useUploadVaultDocumentMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (formData) => {
+      const response = await api.post('/documents/vault', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return response.data.data;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['vault-documents'] }),
+  });
+};
+
+export const useDeleteVaultDocumentMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id) => (await api.delete(`/documents/vault/${id}`)).data.data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['vault-documents'] }),
+  });
+};
+
 // ─── Meetings ─────────────────────────────────────────────────────────────────
 export const useMeetingsQuery = () => useQuery({
   queryKey: ['meetings'],

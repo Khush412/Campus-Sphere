@@ -71,6 +71,9 @@ const updateUserSchema = z.object({
     hostel: z.number().min(0).optional(),
     library: z.number().min(0).optional(),
     lab: z.number().min(0).optional(),
+    extracurricular: z.number().min(0).optional(),
+    misc: z.number().min(0).optional(),
+    miscReason: z.string().max(100).optional().or(z.literal('')),
   }).optional(),
 }).superRefine((data, ctx) => {
   if (data.role === 'HOD') {
@@ -84,6 +87,23 @@ const updateUserSchema = z.object({
   }
 });
 
+const getDepartmentFeesQuerySchema = z.object({
+  status: z
+    .string()
+    .optional()
+    .transform((val) => {
+      if (!val) {
+        return ['PENDING', 'OVERDUE']; // Default if none provided
+      }
+      return val.split(',').map((s) => s.trim().toUpperCase());
+    })
+    .refine(
+      (statuses) => statuses.every((s) => ['CLEARED', 'PENDING', 'OVERDUE'].includes(s)),
+      { message: 'Invalid status. Allowed values are CLEARED, PENDING, OVERDUE' }
+    ),
+});
+
 module.exports = {
   updateUserSchema,
+  getDepartmentFeesQuerySchema,
 };

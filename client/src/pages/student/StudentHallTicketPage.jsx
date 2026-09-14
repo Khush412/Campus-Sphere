@@ -61,8 +61,10 @@ export const StudentHallTicketPage = () => {
   const hostelDues = currentUser?.feeDues?.hostel || 0;
   const libraryDues = currentUser?.feeDues?.library || 0;
   const labDues = currentUser?.feeDues?.lab || 0;
-  const totalDues = tuitionDues + hostelDues + libraryDues + labDues;
-  const isFeeDue = currentUser?.feeStatus === 'DUE' || totalDues > 0;
+  const extracurricularDues = currentUser?.feeDues?.extracurricular || 0;
+  const miscDues = currentUser?.feeDues?.misc || 0;
+  const totalDues = tuitionDues + hostelDues + libraryDues + labDues + extracurricularDues + miscDues;
+  const isFeeDue = (currentUser?.feeStatus && currentUser.feeStatus !== 'CLEARED') || totalDues > 0;
 
   // 2. Attendance Clearance Verification (< 75% is detained)
   const attendanceRecords = Array.isArray(attendanceData)

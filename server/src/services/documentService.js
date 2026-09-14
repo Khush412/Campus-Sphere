@@ -140,8 +140,119 @@ const updateDocumentStatus = async (id, statusData, actor, req) => {
   return doc;
 };
 
+const VaultDocument = require('../models/VaultDocument');
+
+const createVaultDocument = async (vaultData, file, actor, req) => {
+  const { title, category = 'SYLLABUS', scope = 'DEPARTMENT ONLY', description } = vaultData;
+
+  if (!title) {
+    throw new AppError('Document title is required.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  let departmentId = actor.departmentId?._id || actor.departmentId;
+  if (!departmentId && vaultData.departmentId) {
+    departmentId = vaultData.departmentId;
+  }
+
+  let finalUrl = '';
+  let finalName = `${title.toLowerCase().replace(/\s+/g, '_')}.pdf`;
+  let finalSize = '1.2 MB';
+
+  if (file) {
+    finalUrl = `/uploads/${file.filename}`;
+    finalName = file.originalname;
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    finalSize = mb > 0.1 ? `${mb} MB` : `${Math.round(file.size / 1024)} KB`;
+  }
+
+  const vaultDoc = await VaultDocument.create({
+    title,
+    category,
+    scope,
+    description: description || '',
+    fileName: finalName,
+    fileSize: finalSize,
+    fileUrl: finalUrl,
+    departmentId,
+    uploadedBy: actor.id,
+  });
+
+  await logAuditEvent({
+    actorId: actor.id,
+    action: 'VAULT_DOCUMENT_UPLOADED',
+    targetId: vaultDoc._id,
+    targetModel: 'VaultDocument',
+    after: { title, category, scope, fileName: finalName },
+    req,
+  });
+
+  return vaultDoc;
+};
+
+const getVaultDocuments = async (queryOptions, actor) => {
+  const { category, scope, search } = queryOptions;
+  const filters = {};
+
+  // If HOD, scope to department or campus wide
+  if (actor.role === ROLES.HOD && actor.departmentId) {
+    const deptId = actor.departmentId?._id || actor.departmentId;
+    filters.$or = [
+      { departmentId: deptId },
+      { scope: 'CAMPUS WIDE' },
+    ];
+  } else if (actor.role === ROLES.FACULTY && actor.departmentId) {
+    const deptId = actor.departmentId?._id || actor.departmentId;
+    filters.$or = [
+      { departmentId: deptId, scope: { $in: ['DEPARTMENT ONLY', 'FACULTY & STAFF', 'CAMPUS WIDE'] } },
+      { scope: 'CAMPUS WIDE' },
+    ];
+  }
+
+  if (category && category !== 'ALL') {
+    filters.category = category;
+  }
+  if (scope && scope !== 'ALL') {
+    filters.scope = scope;
+  }
+  if (search) {
+    filters.title = { $regex: search, $options: 'i' };
+  }
+
+  return await VaultDocument.find(filters)
+    .populate('uploadedBy', 'name email role')
+    .populate('departmentId', 'name code')
+    .sort({ createdAt: -1 });
+};
+
+const deleteVaultDocument = async (id, actor, req) => {
+  const doc = await VaultDocument.findById(id);
+  if (!doc) {
+    throw new AppError('Vault document not found.', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  if (actor.role === ROLES.HOD && doc.departmentId) {
+    assertHODDeptBound(actor, doc.departmentId);
+  }
+
+  await VaultDocument.findByIdAndDelete(id);
+
+  await logAuditEvent({
+    actorId: actor.id,
+    action: 'VAULT_DOCUMENT_DELETED',
+    targetId: doc._id,
+    targetModel: 'VaultDocument',
+    before: { title: doc.title, fileName: doc.fileName },
+    req,
+  });
+
+  return { success: true };
+};
+
 module.exports = {
   createDocumentRequest,
   getDocumentRequests,
-  updateDocumentStatus
+  updateDocumentStatus,
+  createVaultDocument,
+  getVaultDocuments,
+  deleteVaultDocument,
 };
